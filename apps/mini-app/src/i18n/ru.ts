@@ -422,6 +422,7 @@ export const ru: Record<string, string> = {
   'admin.userSkillClear': 'Очистить балл',
   'admin.userSkillLock': 'Заблокировать от оценок игроков',
   'admin.userWheelchair': 'Показывать иконку коляски вместо числа',
+  'admin.userCanReserveSeats': 'Может занимать места инкогнито в играх',
   'admin.userActivity': 'Активность',
   'admin.appUsage': 'Использование приложения',
   'admin.stat.visited': 'Посетил',

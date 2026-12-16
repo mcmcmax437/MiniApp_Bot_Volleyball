@@ -1513,9 +1513,14 @@ export class GamesService {
     return this.findOne(gameId);
   }
 
-  /** Admin holds one anonymous seat. Other players only see “Incognito”. */
+  /** Admins, and users an admin granted `canReserveSeats`, may hold anonymous seats. */
+  private canReserveSeats(me: User) {
+    return me.role === 'ADMIN' || !!me.canReserveSeats;
+  }
+
+  /** Holds one anonymous seat. Other players only see “Incognito”. */
   async addReservation(me: User, gameId: string, note?: string | null) {
-    if (me.role !== 'ADMIN') throw new ForbiddenException('Admin only');
+    if (!this.canReserveSeats(me)) throw new ForbiddenException('Not allowed to reserve seats');
     const trimmed = note?.trim() ? note.trim().slice(0, 80) : null;
 
     const becameFull = await this.prisma.$transaction(async (tx) => {
@@ -1554,14 +1559,18 @@ export class GamesService {
     return this.findOne(gameId);
   }
 
+  /** Admins remove any hold; granted users only the holds they created. */
   async removeReservation(me: User, gameId: string, reservationId: string) {
-    if (me.role !== 'ADMIN') throw new ForbiddenException('Admin only');
+    if (!this.canReserveSeats(me)) throw new ForbiddenException('Not allowed to reserve seats');
 
     const reopened = await this.prisma.$transaction(async (tx) => {
       const game = await tx.game.findUnique({ where: { id: gameId } });
       if (!game) throw new NotFoundException('Game not found');
       const row = await tx.gameReservation.findUnique({ where: { id: reservationId } });
       if (!row || row.gameId !== gameId) throw new NotFoundException('Reservation not found');
+      if (me.role !== 'ADMIN' && row.createdById !== me.id) {
+        throw new ForbiddenException('You can only remove your own reserved seats');
+      }
       await tx.gameReservation.delete({ where: { id: reservationId } });
       await tx.auditLog.create({
         data: {
@@ -1587,16 +1596,20 @@ export class GamesService {
     return this.findOne(gameId);
   }
 
-  /** Notes stay admin-only. The public game payload has ids without notes. */
+  /**
+   * Notes stay private. Admins see every hold; granted users see only their own
+   * (the client also uses this list to know which holds they may remove).
+   * The public game payload has ids without notes.
+   */
   async listReservations(me: User, gameId: string) {
-    if (me.role !== 'ADMIN') throw new ForbiddenException('Admin only');
+    if (!this.canReserveSeats(me)) throw new ForbiddenException('Not allowed to reserve seats');
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
       select: { id: true },
     });
     if (!game) throw new NotFoundException('Game not found');
     const rows = await this.prisma.gameReservation.findMany({
-      where: { gameId },
+      where: me.role === 'ADMIN' ? { gameId } : { gameId, createdById: me.id },
       orderBy: { createdAt: 'asc' },
       select: { id: true, note: true, createdAt: true },
     });

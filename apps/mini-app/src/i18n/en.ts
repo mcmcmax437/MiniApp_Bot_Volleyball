@@ -455,6 +455,7 @@ export const en: Record<string, string> = {
   'admin.userSkillClear': 'Clear score',
   'admin.userSkillLock': 'Lock against peer ratings',
   'admin.userWheelchair': 'Show wheelchair icon instead of number',
+  'admin.userCanReserveSeats': 'Can hold incognito seats in games',
   'admin.userActivity': 'Activity',
   'admin.appUsage': 'App usage',
   'admin.stat.visited': 'Visited',

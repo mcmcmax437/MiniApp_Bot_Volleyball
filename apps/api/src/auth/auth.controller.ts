@@ -69,6 +69,7 @@ export class AuthController {
       evaluatedAt: u.evaluatedAt ?? null,
       skillLockedByAdmin: !!u.skillLockedByAdmin,
       showWheelchairBadge: !!u.showWheelchairBadge,
+      canReserveSeats: !!u.canReserveSeats,
       isBanned: u.isBanned ?? false,
       bannedReason: u.bannedReason ?? null,
     };

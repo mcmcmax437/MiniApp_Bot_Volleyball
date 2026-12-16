@@ -422,6 +422,7 @@ export const pl: Record<string, string> = {
   'admin.userSkillClear': 'Wyczyść wynik',
   'admin.userSkillLock': 'Zablokuj przed ocenami graczy',
   'admin.userWheelchair': 'Pokaż ikonę wózka zamiast liczby',
+  'admin.userCanReserveSeats': 'Może zajmować miejsca incognito w meczach',
   'admin.userActivity': 'Aktywność',
   'admin.appUsage': 'Użycie aplikacji',
   'admin.stat.visited': 'Odwiedzone',

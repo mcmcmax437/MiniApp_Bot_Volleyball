@@ -33,6 +33,8 @@ export class AdminUpdateUserDto {
   @IsOptional() @IsBoolean() skillLockedByAdmin?: boolean;
   /** Replace S1–S6 in the skill circle with a wheelchair icon. */
   @IsOptional() @IsBoolean() showWheelchairBadge?: boolean;
+  /** Let this user hold anonymous (“Incognito”) seats like an admin. */
+  @IsOptional() @IsBoolean() canReserveSeats?: boolean;
   @IsOptional() @IsIn(['USER', 'ADMIN']) role?: 'USER' | 'ADMIN';
 
   // ===== v3 =====

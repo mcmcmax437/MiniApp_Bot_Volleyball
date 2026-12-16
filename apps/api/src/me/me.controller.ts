@@ -113,6 +113,7 @@ export class MeController {
       evaluatedAt: (u as any).evaluatedAt ?? null,
       skillLockedByAdmin: !!(u as any).skillLockedByAdmin,
       showWheelchairBadge: !!(u as any).showWheelchairBadge,
+      canReserveSeats: !!u.canReserveSeats,
       isBanned: u.isBanned,
       bannedReason: u.bannedReason,
     };

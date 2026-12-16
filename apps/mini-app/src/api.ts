@@ -97,6 +97,8 @@ export interface ApiUser {
   skillLockedByAdmin: boolean;
   /** Skill badge shows a wheelchair icon instead of S1–S6. */
   showWheelchairBadge: boolean;
+  /** Admin-granted: may hold anonymous (“Incognito”) seats in games. */
+  canReserveSeats?: boolean;
   isBanned: boolean;
   bannedReason: string | null;
 }
@@ -445,6 +447,7 @@ export interface AdminUserDetail {
   bannedAt: string | null;
   skillLockedByAdmin?: boolean;
   showWheelchairBadge?: boolean;
+  canReserveSeats?: boolean;
   createdAt: string;
   stats: {
     gamesAttended: number;
@@ -854,6 +857,7 @@ export function useApi() {
         evaluatedSkillLevel?: SkillLevel | null;
         skillLockedByAdmin?: boolean;
         showWheelchairBadge?: boolean;
+        canReserveSeats?: boolean;
         firstName?: string;
         lastName?: string | null;
         username?: string | null;
