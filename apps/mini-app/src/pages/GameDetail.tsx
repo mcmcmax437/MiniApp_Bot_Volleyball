@@ -317,10 +317,12 @@ export function GameDetailPage() {
     () => api.getGameActivity(id!),
     { enabled: !!id && isAdmin },
   );
+  // Admins, plus users an admin granted the permission, can hold incognito seats.
+  const canReserve = isAdmin || !!meQ.data?.canReserveSeats;
   const reservationsQ = useQuery(
     ['game-reservations', id],
     () => api.getGameReservations(id!),
-    { enabled: !!id && isAdmin },
+    { enabled: !!id && canReserve },
   );
   const waitlistAdminQ = useQuery(
     ['game-waitlist-admin', id],
@@ -742,9 +744,12 @@ export function GameDetailPage() {
               </div>
               <ul className="detailPlayerList">
                 {g.reservations!.map((r) => {
-                  const note = isAdmin
-                    ? reservationsQ.data?.items.find((item) => item.id === r.id)?.note
-                    : null;
+                  // Non-admins only get their own holds in this list.
+                  const own = canReserve
+                    ? reservationsQ.data?.items.find((item) => item.id === r.id)
+                    : undefined;
+                  const note = own?.note;
+                  const canRemove = isAdmin || !!own;
                   return (
                     <li key={r.id} className="detailPlayer">
                       <div className="detailPlayer-main detailPlayer-hold">
@@ -758,7 +763,7 @@ export function GameDetailPage() {
                           </span>
                         </span>
                       </div>
-                      {isAdmin && !isClosed && (
+                      {canRemove && !isClosed && (
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
@@ -776,7 +781,7 @@ export function GameDetailPage() {
             </>
           )}
 
-          {isAdmin && !isClosed && (
+          {canReserve && !isClosed && (
             <div className="reserveBox">
               <p className="reserveBox-hint">{t('game.reserveHint')}</p>
               <input
@@ -796,7 +801,7 @@ export function GameDetailPage() {
               >
                 <Icon name="user-account" size={14} /> {t('game.reserve')}
               </button>
-              {!isHost && (
+              {isAdmin && !isHost && (
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"

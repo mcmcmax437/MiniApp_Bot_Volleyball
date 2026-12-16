@@ -246,7 +246,7 @@ export class GamesController {
     return this.games.clearCovers(me, id);
   }
 
-  /** Admin holds one incognito seat. */
+  /** Incognito seats: admins and users granted `canReserveSeats`. */
   @Get(':id/reservations')
   @UseGuards(JwtAuthGuard, NotBannedGuard)
   listReservations(@CurrentUser() me: User | null, @Param('id') id: string) {

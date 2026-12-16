@@ -118,6 +118,8 @@ model User {
   skillLockedByAdmin Boolean @default(false)
   /// When true, skill badges show a wheelchair icon instead of S1–S6.
   showWheelchairBadge Boolean @default(false)
+  /// Admin-granted: user may hold anonymous (“Incognito”) seats like an admin.
+  canReserveSeats Boolean @default(false)
 
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt

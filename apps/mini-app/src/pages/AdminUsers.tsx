@@ -220,6 +220,7 @@ function UserDetailsModal({ userId, onClose }: { userId: string | null; onClose:
 
   const [score, setScore] = useState<SkillLevel | null>(null);
   const [wheelchair, setWheelchair] = useState(false);
+  const [canReserveSeats, setCanReserveSeats] = useState(false);
   const [locked, setLocked] = useState(true);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -227,6 +228,7 @@ function UserDetailsModal({ userId, onClose }: { userId: string | null; onClose:
     if (!q.data) return;
     setScore(q.data.evaluatedSkillLevel ?? q.data.skillLevel ?? null);
     setWheelchair(!!q.data.showWheelchairBadge);
+    setCanReserveSeats(!!q.data.canReserveSeats);
     setLocked(!!q.data.skillLockedByAdmin);
     setSaveError(null);
   }, [q.data]);
@@ -239,6 +241,7 @@ function UserDetailsModal({ userId, onClose }: { userId: string | null; onClose:
         evaluatedSkillLevel: score,
         skillLockedByAdmin: locked,
         showWheelchairBadge: wheelchair,
+        canReserveSeats,
       }),
     {
       onSuccess: () => {
@@ -259,6 +262,7 @@ function UserDetailsModal({ userId, onClose }: { userId: string | null; onClose:
     !!q.data &&
     (score !== (q.data.evaluatedSkillLevel ?? q.data.skillLevel ?? null) ||
       wheelchair !== !!q.data.showWheelchairBadge ||
+      canReserveSeats !== !!q.data.canReserveSeats ||
       locked !== !!q.data.skillLockedByAdmin);
 
   return (
@@ -336,6 +340,15 @@ function UserDetailsModal({ userId, onClose }: { userId: string | null; onClose:
                 />
                 <Icon name="lock" size={14} />
                 <span>{t('admin.userSkillLock')}</span>
+              </label>
+              <label className="adminSkillToggle">
+                <input
+                  type="checkbox"
+                  checked={canReserveSeats}
+                  onChange={(e) => setCanReserveSeats(e.target.checked)}
+                />
+                <Icon name="user-account" size={14} />
+                <span>{t('admin.userCanReserveSeats')}</span>
               </label>
             </div>
             <div className="modal-actions" style={{ marginTop: 10 }}>

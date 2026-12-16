@@ -434,6 +434,7 @@ export const uk: Record<string, string> = {
   'admin.userSkillClear': 'Очистити бал',
   'admin.userSkillLock': 'Заблокувати від оцінок гравців',
   'admin.userWheelchair': 'Показувати іконку візка замість числа',
+  'admin.userCanReserveSeats': 'Може займати місця інкогніто в іграх',
   'admin.userActivity': 'Активність',
   'admin.appUsage': 'Використання додатку',
   'admin.stat.visited': 'Відвідано',

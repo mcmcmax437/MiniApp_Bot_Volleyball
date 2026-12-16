@@ -296,6 +296,11 @@ export class AdminService {
       skillFields.showWheelchairBadge = dto.showWheelchairBadge;
     }
 
+    const permissionFields: Record<string, unknown> = {};
+    if (dto.canReserveSeats !== undefined) {
+      permissionFields.canReserveSeats = dto.canReserveSeats;
+    }
+
     const updated = await this.prisma.user.update({
       where: { id },
       data: {
@@ -306,6 +311,7 @@ export class AdminService {
         age: dto.age ?? undefined,
         role: dto.role ?? undefined,
         ...skillFields,
+        ...permissionFields,
         ...banFields,
       },
     });
