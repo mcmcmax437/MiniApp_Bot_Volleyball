@@ -509,3 +509,19 @@ model FbGameOffer {
   @@index([postedAt])
   @@index([gameDate])
 }
+/// A Telegram chat (group or private) where the bot keeps a live list of
+/// upcoming games for one city: a pinned text message and/or a widget.
+model ChatBoard {
+  chatId          BigInt   @id
+  chatType        String   @db.VarChar(16)
+  city            String
+  lang            String   @default("uk") @db.VarChar(8)
+  /// Text board message (pinned in groups).
+  messageId       Int?
+  /// Widget message (Bot API 10.4 widgets).
+  widgetMessageId Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([city])
+}
