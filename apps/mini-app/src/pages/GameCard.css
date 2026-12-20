@@ -131,6 +131,10 @@
   background: var(--text-primary);
 }
 
+.gameCard-seatBar > span.isHeld {
+  background: var(--text-muted);
+}
+
 .gameCard-spots {
   display: inline-flex;
   align-items: center;
