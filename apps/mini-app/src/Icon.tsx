@@ -41,6 +41,7 @@ export type IconName =
   | "arrow-up-01"
   | "arrow-down-01"
   | "edit-01"
+  | "copy-01"
   | "search-01"
   | "filter"
   | "refresh"
