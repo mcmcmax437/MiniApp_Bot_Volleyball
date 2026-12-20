@@ -732,10 +732,45 @@
 .createForm .costField select {
   width: auto;
   flex: 0 0 auto;
+  /* Own chevron: the native arrow sat off-centre in Telegram's WebView. */
+  -webkit-appearance: none;
+  appearance: none;
   padding-left: 12px;
-  padding-right: 12px;
+  padding-right: 32px;
   border-left: 1px solid var(--border) !important;
   color: var(--text-secondary);
+  background-color: transparent;
+  background-image: none;
+  cursor: pointer;
+}
+
+.createForm .costField {
+  position: relative;
+}
+
+.createForm .costField::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -5px;
+  border-right: 1.5px solid var(--text-tertiary);
+  border-bottom: 1.5px solid var(--text-tertiary);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* Focus shows on the whole field, not as a red edge on the divider. */
+.createForm .costField:focus-within {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
+}
+
+.createForm .costField select:focus {
+  border-left-color: var(--border) !important;
+  outline: none;
 }
 
 .createForm .costSummary {
@@ -799,9 +834,7 @@
 
 /* Submit stays in reach above the bottom nav */
 .createSubmit {
-  position: sticky;
-  bottom: calc(84px + env(safe-area-inset-bottom));
-  z-index: 5;
+  /* Plain button after the last section: a sticky one covered the notes. */
   padding-top: 8px;
 }
 
@@ -810,6 +843,3 @@
   font-size: 15px;
 }
 
-body.keyboard-open .createSubmit {
-  bottom: 8px;
-}
