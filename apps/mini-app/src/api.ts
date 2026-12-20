@@ -99,6 +99,8 @@ export interface ApiUser {
   showWheelchairBadge: boolean;
   /** Admin-granted: may hold anonymous (“Incognito”) seats in games. */
   canReserveSeats?: boolean;
+  /** Set once the first-launch level picker was shown (per account). */
+  welcomeSeenAt?: string | null;
   isBanned: boolean;
   bannedReason: string | null;
 }
@@ -659,7 +661,7 @@ export function useApi() {
         init,
       ),
     me: () => http<ApiUser | null>('/auth/me', { method: 'GET' }, initData),
-    updateMe: (patch: Partial<ApiUser>) =>
+    updateMe: (patch: Partial<ApiUser> & { welcomeSeen?: boolean }) =>
       http<ApiUser>('/me', { method: 'PATCH', body: JSON.stringify(patch) }, initData),
 
     /**

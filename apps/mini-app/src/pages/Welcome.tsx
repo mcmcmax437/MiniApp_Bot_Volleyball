@@ -7,7 +7,7 @@ import { useI18n } from "../i18n";
 import { Photo } from "../Photo";
 import { Icon, IconName } from "../Icon";
 import { CitySwitch } from "../components/CitySwitch";
-import { markWelcomeSeen, needsLevelPick } from "../lib/onboarding";
+import { needsLevelPick, welcomeSeen } from "../lib/onboarding";
 import "./Welcome.css";
 
 const STEPS_ONBOARD: readonly Step[] = ["intro", "skill", "done"];
@@ -59,7 +59,12 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
   // player who already has a level is sent home instead of re-picking.
   useEffect(() => {
     if (mode !== "onboard" || !meQ.data) return;
-    markWelcomeSeen(meQ.data.id);
+    if (!welcomeSeen(meQ.data)) {
+      api
+        .updateMe({ welcomeSeen: true })
+        .then((u) => u && qc.setQueryData(["me"], u))
+        .catch(() => undefined);
+    }
     if (!needsLevelPick(meQ.data) && step !== "done") {
       navigate("/", { replace: true });
     }
@@ -81,9 +86,6 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
         // up again for this device, even if the server temporarily returns
         // skillLevel=null. Only relevant for the first-time onboard flow —
         // a returning "change my level" visit shouldn't write this flag.
-        if (mode === "onboard" && updatedUser) {
-          markWelcomeSeen(updatedUser.id);
-        }
         setStep("done");
         webApp?.HapticFeedback?.notificationOccurred?.("success");
         // Brief celebration then auto-dismiss to home. In "change" mode

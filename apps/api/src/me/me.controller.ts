@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Patch, UseGuards } from '@nestjs/common';
 import {
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsLatitude,
@@ -44,6 +45,11 @@ class UpdateMeDto {
   @IsOptional()
   @IsString()
   city?: string;
+
+  /** Client opened the first-launch level picker; stored once per account. */
+  @IsOptional()
+  @IsBoolean()
+  welcomeSeen?: boolean;
 
   @IsOptional()
   @IsArray()
@@ -114,6 +120,7 @@ export class MeController {
       skillLockedByAdmin: !!(u as any).skillLockedByAdmin,
       showWheelchairBadge: !!(u as any).showWheelchairBadge,
       canReserveSeats: !!u.canReserveSeats,
+      welcomeSeenAt: u.welcomeSeenAt ?? null,
       isBanned: u.isBanned,
       bannedReason: u.bannedReason,
     };
@@ -163,6 +170,10 @@ export class MeController {
         language: dto.language ?? undefined,
         lat: dto.lat ?? undefined,
         lng: dto.lng ?? undefined,
+        welcomeSeenAt:
+          me.welcomeSeenAt == null && (dto.welcomeSeen || selfLevel !== undefined)
+            ? new Date()
+            : undefined,
       },
     });
 

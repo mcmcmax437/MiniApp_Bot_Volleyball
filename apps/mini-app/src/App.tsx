@@ -183,7 +183,7 @@ export function App() {
     const me = meQ.data;
     if (!me) return;
     if (window.location.pathname !== '/') return;
-    if (!needsLevelPick(me) || welcomeSeen(me.id)) return;
+    if (!needsLevelPick(me) || welcomeSeen(me)) return;
     navigate('/welcome', { replace: true });
   }, [meQ.data]);
 
