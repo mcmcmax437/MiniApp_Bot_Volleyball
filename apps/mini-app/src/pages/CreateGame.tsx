@@ -291,7 +291,6 @@ export function CreateGamePage() {
     >
       <header className="createTitle">
         <h1>{t('create.title')}</h1>
-        <p>{t('create.subtitle')}</p>
       </header>
 
       {/* Where */}
@@ -553,7 +552,6 @@ export function CreateGamePage() {
               <span className="toggle-label">{t('create.field.unlimited')}</span>
             </label>
           </div>
-          {unlimitedSpots && <div className="field-hint">{t('create.unlimitedHint')}</div>}
         </div>
       </section>
 
@@ -597,13 +595,11 @@ export function CreateGamePage() {
               ))}
             </select>
           </div>
-          <div className="field-hint">
-            {costTouched
-              ? t('create.cost.custom')
-              : selectedVenue
-                ? t('create.cost.auto', { venue: selectedVenue.name, hours: durationHours === '' ? 1 : durationHours })
-                : t('create.cost.manual')}
-          </div>
+          {!costTouched && selectedVenue && (
+            <div className="field-hint">
+              {t('create.cost.auto', { venue: selectedVenue.name, hours: durationHours === '' ? 1 : durationHours })}
+            </div>
+          )}
         </div>
 
         <div className="costSummary" aria-live="polite">
@@ -646,7 +642,6 @@ export function CreateGamePage() {
           <span className="toggle-track" />
           <span className="toggle-label">{t('create.field.hidePlayers')}</span>
         </label>
-        <p className="field-hint">{t('game.hidePlayersHint')}</p>
 
       </section>
 
@@ -662,13 +657,6 @@ export function CreateGamePage() {
             alt=""
           />
           <div className="coverRow-body">
-            <span className="coverRow-hint">
-              {coverPreview
-                ? usingSavedCover
-                  ? t('game.coversReuseHint')
-                  : t('game.coversHint')
-                : t('create.field.coverPreviewHint')}
-            </span>
             <div className="coverRow-actions">
               <button
                 type="button"
