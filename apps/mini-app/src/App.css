@@ -178,6 +178,13 @@ body,
   padding: 0;
 }
 
+html {
+  /* No double-tap zoom anywhere in the app (see lib/no-zoom.ts). */
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   background: var(--bg-0);
   color: var(--text-primary);
