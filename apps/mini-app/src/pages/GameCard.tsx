@@ -43,8 +43,8 @@ function formatPrice(minor: number, currency: string): string {
   return currency === 'PLN' || currency === 'UAH' ? `${amount} ${sym}` : `${sym}${amount}`;
 }
 
-/** Seat dots read well up to this many; bigger lobbies get a bar. */
-const MAX_SEAT_DOTS = 16;
+/** Seat squares per card; bigger lobbies are scaled to this many. */
+const MAX_SEAT_SQUARES = 12;
 
 interface GameCardProps {
   game: ApiGame;
@@ -59,6 +59,10 @@ export function GameCard({ game }: GameCardProps) {
   const navigate = useNavigate();
   const reserved = game.reservedCount ?? 0;
   const occupied = game.participantsCount + reserved;
+  const squares = Math.min(game.spotsTotal, MAX_SEAT_SQUARES);
+  const toSquares = (n: number) => Math.min(squares, Math.round((n / game.spotsTotal) * squares));
+  const takenSquares = toSquares(game.participantsCount);
+  const heldSquares = toSquares(occupied);
   const spotsLeft = Math.max(0, game.spotsTotal - occupied);
   const status = gameDisplayStatus(game);
   const inactive = status === "CANCELLED" || status === "FINISHED";
@@ -109,20 +113,16 @@ export function GameCard({ game }: GameCardProps) {
         </div>
 
         <div className="gameCard-seatsRow" aria-label={`${occupied}/${game.spotsTotal}`}>
-          {game.spotsTotal <= MAX_SEAT_DOTS ? (
-            <span className="gameCard-seats" aria-hidden>
-              {Array.from({ length: game.spotsTotal }, (_, i) => (
-                <span
-                  key={i}
-                  className={`gameCard-seat${i < game.participantsCount ? " isTaken" : i < occupied ? " isHeld" : ""}`}
-                />
-              ))}
-            </span>
-          ) : (
-            <span className="gameCard-seatBar" aria-hidden>
-              <span style={{ width: `${Math.min(100, (occupied / game.spotsTotal) * 100)}%` }} />
-            </span>
-          )}
+          {/* Squares for every lobby size. Up to MAX_SEAT_SQUARES one square is one
+              seat; bigger lobbies are scaled down so every card looks the same. */}
+          <span className="gameCard-seats" aria-hidden>
+            {Array.from({ length: squares }, (_, i) => (
+              <span
+                key={i}
+                className={`gameCard-seat${i < takenSquares ? " isTaken" : i < heldSquares ? " isHeld" : ""}`}
+              />
+            ))}
+          </span>
           <span className={`gameCard-spots tone-${spotsTone}`}>
             {spotsTone === "live" && <span className="gameCard-liveDot" />}
             {spotsText}
@@ -131,7 +131,12 @@ export function GameCard({ game }: GameCardProps) {
 
         <div className="gameCard-row gameCard-meta">
           <span className="gameCard-tags">
-            <span>{t(`game.playType.${game.playType.toLowerCase()}`)}</span>
+            {/* Training replaces the court type here so the row fits on one line. */}
+            {game.isTraining ? (
+              <span className="gameCard-training">{t('game.training')}</span>
+            ) : (
+              <span>{t(`game.playType.${game.playType.toLowerCase()}`)}</span>
+            )}
             <SkillBadge level={game.skillLevel} size="sm" />
             {game.isClosed && (
               <span className="gameCard-closed" title={t('game.closed')}>

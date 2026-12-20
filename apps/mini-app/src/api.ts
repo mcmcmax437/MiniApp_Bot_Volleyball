@@ -151,6 +151,8 @@ export interface ApiGame {
   isClosed: boolean;
   /** Host hides roster identities from people who have not joined. */
   hidePlayersFromOutsiders?: boolean;
+  /** Training with a coach; the host is the coach. */
+  isTraining?: boolean;
   /** True for this viewer when the roster was redacted to Incognito. */
   playersHidden?: boolean;
   isPaid: boolean;
@@ -245,6 +247,7 @@ export interface CreateGamePayload {
   isPaid?: boolean;
   isClosed?: boolean;
   hidePlayersFromOutsiders?: boolean;
+  isTraining?: boolean;
   coverImageUrl?: string;
   addressHint?: string;
   // v4:

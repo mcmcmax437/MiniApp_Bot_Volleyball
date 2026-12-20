@@ -16,6 +16,9 @@ import {
 } from './skill-aggregator';
 import { AnalyticsService } from '../analytics/analytics.service';
 
+/** How many peer votes one coach rating is worth. */
+const COACH_VOTES = 3;
+
 @Injectable()
 export class EvaluationsService implements OnApplicationBootstrap {
   private readonly logger = new Logger(EvaluationsService.name);
@@ -87,7 +90,11 @@ export class EvaluationsService implements OnApplicationBootstrap {
     if (!this.isReadyForEval(game)) {
       throw new BadRequestException('Game must be FINISHED to evaluate');
     }
-    if (!game.participants.some((p) => p.userId === me.id)) {
+    if (game.isTraining) {
+      if (game.hostId !== me.id) {
+        throw new ForbiddenException('Only the coach rates players after a training');
+      }
+    } else if (!game.participants.some((p) => p.userId === me.id)) {
       throw new ForbiddenException('Only participants can submit evaluations');
     }
 
@@ -176,7 +183,12 @@ export class EvaluationsService implements OnApplicationBootstrap {
     const games = await this.prisma.game.findMany({
       where: {
         status: 'FINISHED',
-        participants: { some: { userId: me.id } },
+        OR: [
+          // Regular games: every player rates the others.
+          { isTraining: false, participants: { some: { userId: me.id } } },
+          // Trainings: only the coach rates.
+          { isTraining: true, hostId: me.id },
+        ],
       },
       orderBy: { endAt: 'desc' },
       take: 30,
@@ -193,7 +205,11 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
     return {
       games: games
-        .filter((g) => g.participants.length > 1 && g.evaluations.length === 0)
+        .filter(
+          (g) =>
+            g.participants.filter((p) => p.userId !== me.id).length > 0 &&
+            g.evaluations.length === 0,
+        )
         .map((g) => ({
           id: g.id,
           venueName: g.venue.name,
@@ -233,9 +249,17 @@ export class EvaluationsService implements OnApplicationBootstrap {
 
     const rows = await tx.gameEvaluation.findMany({
       where: { evaluateeId: userId },
-      select: { skillLevel: true },
+      select: {
+        skillLevel: true,
+        evaluatorId: true,
+        game: { select: { isTraining: true, hostId: true } },
+      },
     });
-    const peerLevels = rows.map((r) => r.skillLevel as SkillLevel);
+    // A coach's rating after a training counts as COACH_VOTES peer votes.
+    const peerLevels = rows.flatMap((r) => {
+      const fromCoach = r.game.isTraining && r.game.hostId === r.evaluatorId;
+      return Array<SkillLevel>(fromCoach ? COACH_VOTES : 1).fill(r.skillLevel as SkillLevel);
+    });
 
     const result = computeWeightedSkillLevel({
       selfLevel: (user.skillLevel as SkillLevel | null) ?? null,
@@ -285,7 +309,10 @@ export class EvaluationsService implements OnApplicationBootstrap {
     if (!this.isReadyForEval(game)) {
       throw new BadRequestException('Game must be FINISHED');
     }
-    if (!game.participants.some((p) => p.userId === me.id)) {
+    const allowed = game.isTraining
+      ? game.hostId === me.id
+      : game.participants.some((p) => p.userId === me.id);
+    if (!allowed) {
       throw new ForbiddenException('Only participants can list evaluators');
     }
 

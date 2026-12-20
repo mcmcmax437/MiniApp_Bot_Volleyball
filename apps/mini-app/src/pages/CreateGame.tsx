@@ -157,6 +157,7 @@ export function CreateGamePage() {
   // live in `notes` only — so no client-side state is needed here.
   const [isClosed, setIsClosed] = useState(false);
   const [hidePlayersFromOutsiders, setHidePlayersFromOutsiders] = useState(false);
+  const [isTraining, setIsTraining] = useState(false);
   const [playType, setPlayType] = useState<PlayType>('OUTDOOR');
   const [cover, setCover] = useState<CoverChoice>({ kind: 'none' });
   const [coverError, setCoverError] = useState<string | null>(null);
@@ -221,6 +222,7 @@ export function CreateGamePage() {
         isPaid,
         isClosed,
         hidePlayersFromOutsiders,
+        isTraining,
         coverImageUrl: undefined,
         playType,
       });
@@ -291,7 +293,6 @@ export function CreateGamePage() {
     >
       <header className="createTitle">
         <h1>{t('create.title')}</h1>
-        <p>{t('create.subtitle')}</p>
       </header>
 
       {/* Where */}
@@ -472,6 +473,16 @@ export function CreateGamePage() {
           {t('create.section.who')}
         </h2>
 
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={isTraining}
+            onChange={(e) => setIsTraining(e.target.checked)}
+          />
+          <span className="toggle-track" />
+          <span className="toggle-label">{t('create.field.training')}</span>
+        </label>
+
         <div className="field">
           <label className="field-label">
             <Icon name="award-01" size={12} className="icon-inline" />
@@ -553,7 +564,6 @@ export function CreateGamePage() {
               <span className="toggle-label">{t('create.field.unlimited')}</span>
             </label>
           </div>
-          {unlimitedSpots && <div className="field-hint">{t('create.unlimitedHint')}</div>}
         </div>
       </section>
 
@@ -597,13 +607,11 @@ export function CreateGamePage() {
               ))}
             </select>
           </div>
-          <div className="field-hint">
-            {costTouched
-              ? t('create.cost.custom')
-              : selectedVenue
-                ? t('create.cost.auto', { venue: selectedVenue.name, hours: durationHours === '' ? 1 : durationHours })
-                : t('create.cost.manual')}
-          </div>
+          {!costTouched && selectedVenue && (
+            <div className="field-hint">
+              {t('create.cost.auto', { venue: selectedVenue.name, hours: durationHours === '' ? 1 : durationHours })}
+            </div>
+          )}
         </div>
 
         <div className="costSummary" aria-live="polite">
@@ -646,7 +654,6 @@ export function CreateGamePage() {
           <span className="toggle-track" />
           <span className="toggle-label">{t('create.field.hidePlayers')}</span>
         </label>
-        <p className="field-hint">{t('game.hidePlayersHint')}</p>
 
       </section>
 
@@ -662,13 +669,6 @@ export function CreateGamePage() {
             alt=""
           />
           <div className="coverRow-body">
-            <span className="coverRow-hint">
-              {coverPreview
-                ? usingSavedCover
-                  ? t('game.coversReuseHint')
-                  : t('game.coversHint')
-                : t('create.field.coverPreviewHint')}
-            </span>
             <div className="coverRow-actions">
               <button
                 type="button"

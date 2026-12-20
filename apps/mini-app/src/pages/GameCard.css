@@ -131,6 +131,10 @@
   background: var(--text-primary);
 }
 
+.gameCard-seatBar > span.isHeld {
+  background: var(--text-muted);
+}
+
 .gameCard-spots {
   display: inline-flex;
   align-items: center;
@@ -245,4 +249,9 @@
   line-height: 1;
   background: rgba(14, 14, 14, 0.6);
   color: #fff;
+}
+
+.gameCard-training {
+  color: var(--brand-300);
+  font-weight: 500;
 }

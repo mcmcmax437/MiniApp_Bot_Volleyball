@@ -24,9 +24,9 @@ import { EvaluatePlayersModal } from './EvaluatePlayersModal';
 import { InvitePlayerModal } from './InvitePlayerModal';
 import { EditGameModal } from './EditGameModal';
 import { confirmDialog } from '../lib/confirm';
-import { formatGameDateTime } from '../lib/datetime';
+import { formatGameDateOnly, formatGameDateTime, formatGameTimeOnly } from '../lib/datetime';
 import { isGameLive } from '../lib/game-status';
-import { buildGameShareText, gameDeepLink, shareGameToTelegram } from '../lib/share-game';
+import { buildGameShareText, copyGameShareText, gameDeepLink, shareGameToTelegram } from '../lib/share-game';
 import './GameDetail.css';
 
 /** Rating form unlocks only when status is FINISHED (host or auto +5h). */
@@ -50,6 +50,8 @@ interface PlayerRowProps {
   showWheelchairBadge?: boolean;
   role?: UserRole | null;
   isHost: boolean;
+  /** Tag on the host row; "Coach" for trainings. */
+  hostTag?: string;
   isYou: boolean;
   roleLabel: string;
   /** Roster redacted for outsiders — show Incognito, no profile/menu. */
@@ -78,6 +80,7 @@ function PlayerRow({
   showWheelchairBadge,
   role,
   isHost,
+  hostTag,
   isYou,
   roleLabel,
   identityHidden,
@@ -152,7 +155,7 @@ function PlayerRow({
           <span className="detailPlayer-sub">
             {isHost && (
               <span className="detailPlayer-tag detailPlayer-tag-host">
-                {t('gameDetail.tagHost')}
+                {hostTag ?? t('gameDetail.tagHost')}
               </span>
             )}
             {showRoleLabel && <span>{roleLabel}</span>}
@@ -231,6 +234,7 @@ export function GameDetailPage() {
     staleTime: 60 * 60_000,
   });
   const [shareError, setShareError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // Pending join-request for closed lobbies
   const myJoinRequest = useMemo(() => {
@@ -405,8 +409,11 @@ export function GameDetailPage() {
     const g = gameQ.data;
     if (!g || !meQ.data) return;
     if (!gameReadyForEval(g)) return;
-    const joined = g.participants.some((p) => p.userId === meQ.data!.id);
-    if (!joined) return;
+    // Regular games: every player rates. Trainings: only the coach (host).
+    const canRate = g.isTraining
+      ? g.host.id === meQ.data!.id
+      : g.participants.some((p) => p.userId === meQ.data!.id);
+    if (!canRate) return;
     if (isEvalDone(g.id)) return;
     if (g.participants.length < 2) return;
     setShowEvaluate(true);
@@ -423,6 +430,29 @@ export function GameDetailPage() {
   const isFull = g.participantsCount + (g.reservedCount ?? 0) >= g.spotsTotal;
   const occupied = g.participantsCount + (g.reservedCount ?? 0);
   const spotsLeft = Math.max(0, g.spotsTotal - occupied);
+
+  const inviteText = (bot: string) => {
+    const skillNum = SKILL_LEVELS.indexOf(g.skillLevel) + 1;
+    const meta = [
+      skillNum > 0 ? t('game.shareSkill', { n: skillNum }) : null,
+      g.isPaid
+        ? t('game.perPlayer', { amount: formatMoney(g.perPlayerCost ?? 0, g.currency) })
+        : t('game.shareFree'),
+    ].filter(Boolean).join(' · ');
+    return buildGameShareText({
+      title: t(g.isTraining ? 'game.shareTitleTraining' : 'game.shareTitle', { type: t(`game.playType.${g.playType.toLowerCase()}`) }),
+      when: `${formatGameDateOnly(g.startAt, { locale: lang })} · ${formatGameTimeOnly(g.startAt, { locale: lang })}–${formatGameTimeOnly(g.endAt, { locale: lang })}`,
+      venueName: g.venue.name,
+      address: g.venue.address,
+      meta,
+      spotsLine: spotsLeft > 0
+        ? t('game.shareSpots', { left: spotsLeft, total: g.spotsTotal })
+        : t('game.shareSpotsFull'),
+      closedLine: g.isClosed ? t('game.shareClosed') : null,
+      cta: t('game.shareCta'),
+      link: gameDeepLink(bot, g.id),
+    });
+  };
   const isClosed = g.status === 'CANCELLED' || g.status === 'FINISHED';
   const canEvaluate = gameReadyForEval(g);
   const heroCovers = resolveGameCovers(g);
@@ -609,8 +639,9 @@ export function GameDetailPage() {
               showWheelchairBadge={g.host.showWheelchairBadge}
               role={g.host.role}
               isHost
+              hostTag={g.isTraining ? t('game.coach') : undefined}
               isYou={myId === g.host.id}
-              roleLabel={t('gameDetail.roleOrganizer')}
+              roleLabel={g.isTraining ? t('game.coach') : t('gameDetail.roleOrganizer')}
               onOpenProfile={() =>
                 navigate(myId === g.host.id ? '/profile' : `/users/${g.host.id}`)
               }
@@ -868,6 +899,7 @@ export function GameDetailPage() {
           )}
           <div className="detailInfo-tags">
             <SkillBadge level={g.skillLevel} size="sm" />
+            {g.isTraining && <span className="tag">{t('game.training')}</span>}
             <span className="tag info">
               <Icon name={g.playType === 'INDOOR' ? 'building-01' : g.playType === 'BEACH' ? 'tennis-ball' : 'globe'} size={10} className="icon-inline" style={{ marginRight: 4 }} />
               {t(`game.playType.${g.playType.toLowerCase()}`)}
@@ -944,39 +976,7 @@ export function GameDetailPage() {
                 setShareError(t('game.shareUnavailable'));
                 return;
               }
-              const when = formatGameDateTime(g.startAt, { locale: lang });
-              const skillNum = SKILL_LEVELS.indexOf(g.skillLevel) + 1;
-              const left = spotsLeft;
-              const spotsLine =
-                left > 0
-                  ? t('game.shareSpots', {
-                      filled: occupied,
-                      total: g.spotsTotal,
-                      left,
-                    })
-                  : t('game.shareSpotsFull', {
-                      filled: occupied,
-                      total: g.spotsTotal,
-                    });
-              const priceLabel = g.isPaid
-                ? t('game.perPlayer', {
-                    amount: formatMoney(g.perPlayerCost ?? 0, g.currency),
-                  })
-                : t('game.shareFree');
-              const link = gameDeepLink(bot, g.id);
-              const text = buildGameShareText({
-                headline: t('game.shareHeadline'),
-                cta: t('game.shareCta'),
-                link,
-                venueName: g.venue.name,
-                address: g.venue.address,
-                when,
-                playTypeLabel: t(`game.playType.${g.playType.toLowerCase()}`),
-                skillLabel: skillNum > 0 ? t('game.shareSkill', { n: skillNum }) : null,
-                closed: g.isClosed,
-                spotsLine,
-                priceLabel,
-              });
+              const text = inviteText(bot);
               const ok = shareGameToTelegram({
                 botUsername: bot,
                 gameId: g.id,
@@ -987,6 +987,27 @@ export function GameDetailPage() {
             data-analytics-label="game-share"
           >
             <Icon name="share-01" size={14} /> {t('game.share')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost detailActions-secondary"
+            onClick={async () => {
+              setShareError(null);
+              const bot = cityQ.data?.botUsername;
+              if (!bot) {
+                setShareError(t('game.shareUnavailable'));
+                return;
+              }
+              if (await copyGameShareText(inviteText(bot), g.id)) {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 2000);
+              } else {
+                setShareError(t('game.copyFailed'));
+              }
+            }}
+            data-analytics-label="game-copy-invite"
+          >
+            <Icon name="copy-01" size={14} /> {copied ? t('game.copied') : t('game.copyInvite')}
           </button>
           {isHost ? (
             <>

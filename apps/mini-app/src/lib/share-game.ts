@@ -4,9 +4,8 @@
  * Deep link: https://t.me/<bot>?startapp=g_<gameId>
  * The Mini App reads `start_param` on launch and opens /games/:id.
  *
- * Note: t.me/share/url only supports plain text (no HTML). The deep link
- * is required as `url` (Telegram shows it above the card); eye-catching
- * copy goes in `text`.
+ * Note: t.me/share/url only supports plain text (no HTML). The whole invite
+ * goes in `url` so Telegram does not show the link twice.
  */
 
 import { trackAnalytics } from './analytics-bus';
@@ -29,60 +28,54 @@ export function gameDeepLink(botUsername: string, gameId: string): string {
 }
 
 export type GameShareDetails = {
+  /** "Волейбол · У залі" */
+  title: string;
+  /** "Понеділок, 21.12 · 18:00–20:00" */
+  when: string;
   venueName: string;
   address?: string | null;
-  when: string;
-  playTypeLabel?: string | null;
-  skillLabel?: string | null;
-  closed?: boolean;
+  /** "Рівень 3 · 25 zł з гравця" */
+  meta?: string | null;
   spotsLine?: string | null;
-  priceLabel?: string | null;
-  headline: string;
+  closedLine?: string | null;
   cta: string;
-  /** Deep link placed on the CTA line (tappable in Telegram chats). */
   link: string;
-  /** Optional brand line above the headline (e.g. "VolleyBot"). */
-  brand?: string | null;
 };
 
 /**
- * Plain-text invite card for Telegram share.
- * Designed for scanability in a chat bubble: short brand, bold-feeling
- * headline, airy detail block, then CTA label + tappable game deep link.
+ * Plain-text invite for Telegram (and any other chat when copied).
+ * Order follows what a player checks: what, when, where, level and price,
+ * seats, then one link at the end.
  */
 export function buildGameShareText(d: GameShareDetails): string {
-  const brand = (d.brand ?? 'VolleyBot').trim();
-  const lines: string[] = [
-    `🏐  ${brand}`,
-    '',
-    d.headline.trim(),
-    '',
-    `📍  ${d.venueName.trim()}`,
-  ];
-
+  const venue = d.venueName.trim();
   const addr = d.address?.trim();
-  if (addr && addr !== d.venueName.trim()) {
-    lines.push(`      ${addr}`);
-  }
-
-  lines.push('');
-  lines.push(`🗓  ${d.when.trim()}`);
-
-  const meta: string[] = [];
-  if (d.playTypeLabel?.trim()) meta.push(d.playTypeLabel.trim());
-  if (d.skillLabel?.trim()) meta.push(d.skillLabel.trim());
-  if (d.closed) meta.push('🔒');
-  if (meta.length) lines.push(`🏷  ${meta.join('  ·  ')}`);
-
-  if (d.spotsLine?.trim()) lines.push(`👥  ${d.spotsLine.trim()}`);
-  if (d.priceLabel?.trim()) lines.push(`💰  ${d.priceLabel.trim()}`);
-
-  const link = d.link.trim();
-  lines.push('');
-  lines.push(`👉  ${d.cta.trim()}`);
-  if (link) lines.push(link);
-
+  const place = addr && addr !== venue ? `${venue}, ${addr}` : venue;
+  const lines = [`🏐 ${d.title.trim()}`, `🗓 ${d.when.trim()}`, `📍 ${place}`];
+  if (d.meta?.trim()) lines.push(d.meta.trim());
+  if (d.spotsLine?.trim()) lines.push(d.spotsLine.trim());
+  if (d.closedLine?.trim()) lines.push(`🔒 ${d.closedLine.trim()}`);
+  lines.push('', `${d.cta.trim()} ${d.link.trim()}`);
   return lines.join('\n');
+}
+
+/** Copies the invite text. Returns false when the clipboard is unavailable. */
+export async function copyGameShareText(text: string, gameId: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (!ok) return false;
+  }
+  trackAnalytics({ type: 'game_share', screen: `/games/${gameId}`, target: gameId, meta: { via: 'copy' } });
+  return true;
 }
 
 export function shareGameToTelegram(opts: {
@@ -93,11 +86,9 @@ export function shareGameToTelegram(opts: {
   const user = opts.botUsername.replace(/^@/, '').trim();
   if (!user || !opts.gameId) return false;
 
-  const deepLink = gameDeepLink(user, opts.gameId);
-  const shareUrl =
-    `https://t.me/share/url` +
-    `?url=${encodeURIComponent(deepLink)}` +
-    `&text=${encodeURIComponent(opts.text)}`;
+  // t.me/share/url prepends `url` to `text`, which showed the link twice.
+  // The text already ends with the deep link, so it goes in `url` alone.
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(opts.text)}`;
 
   const tg = window.Telegram?.WebApp as
     | { openTelegramLink?: (url: string) => void }

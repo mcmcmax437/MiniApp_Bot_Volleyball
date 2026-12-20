@@ -86,6 +86,11 @@ export class CreateGameDto {
   @IsBoolean()
   hidePlayersFromOutsiders?: boolean;
 
+  /** Training with a coach: the host is the coach and does not take a spot. */
+  @IsOptional()
+  @IsBoolean()
+  isTraining?: boolean;
+
   @IsOptional()
   @IsString()
   @MaxLength(500)

@@ -117,9 +117,9 @@ export class GamesService {
         coverImageUrl: dto.coverImageUrl ?? null,
         addressHint: dto.addressHint ?? null,
         playType: dto.playType ?? 'OUTDOOR',
-        participants: {
-          create: { userId: me.id },
-        },
+        isTraining: !!dto.isTraining,
+        // A coach runs the training and does not take a player's spot.
+        ...(dto.isTraining ? {} : { participants: { create: { userId: me.id } } }),
       },
       include: { participants: true },
     });
