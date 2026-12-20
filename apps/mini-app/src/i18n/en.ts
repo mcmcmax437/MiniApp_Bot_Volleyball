@@ -67,7 +67,9 @@ export const en: Record<string, string> = {
 
   // ===== Home =====
   'home.title': 'Home',
-  'home.hello': 'Hello, {name}!',
+  'home.hello': 'Hello, {name}',
+  'profile.reminders': 'Reminders',
+  'home.heading': 'Games nearby',
   'home.botAlerts': 'Get game alerts in the bot',
   'home.botAlertsSub': 'Allow messages so time and game changes reach this chat.',
   'home.upcomingGames': 'Upcoming games',
@@ -81,9 +83,9 @@ export const en: Record<string, string> = {
   'home.openGames': 'Open games',
   'home.freeSpots': 'Free spots',
   'home.allGames': 'All games',
-  'home.openGamesInCity': '{count} open games in your city.',
-  'home.noGamesSub': 'No games yet - be the first to organize one.',
-  'home.emptyCta': 'Be the first to organize a volleyball game in {city}. Tap "Create Game" to start.',
+  'home.openGamesInCity': 'Open games nearby: {count}',
+  'home.noGamesSub': 'No games yet, organize the first one',
+  'home.emptyCta': 'Create the first game in {city} and players will see it here',
   'home.tapToChangeLevel': 'Tap to change your playing level',
   'home.ratePlayers': 'Rate players',
   'home.ratePlayersSub': 'Help correct skill levels from your last game',

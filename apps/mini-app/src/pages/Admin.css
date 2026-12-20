@@ -13,7 +13,7 @@
   align-items: center;
   gap: 14px;
   padding: 18px;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(239, 68, 68, 0.08) 100%);
+  background: rgba(176, 138, 82, 0.1);
   border: 1px solid rgba(245, 158, 11, 0.3);
   border-radius: var(--radius-xl);
   position: relative;
@@ -34,7 +34,7 @@
   width: 44px;
   height: 44px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: white;
   display: flex;
   align-items: center;
@@ -311,7 +311,7 @@
 }
 
 .adminItem-badge-admin {
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: white;
 }
 

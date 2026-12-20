@@ -201,7 +201,7 @@ a.profileHero-username:active {
 }
 
 .profileHero-badge-admin {
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: #fff;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.4);
 }
@@ -242,7 +242,7 @@ a.profileHero-username:active {
 }
 
 .formSection-num-admin {
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: white;
 }
 
@@ -534,7 +534,7 @@ a.profileHero-username:active {
   align-items: center;
   gap: 14px;
   padding: 16px;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(239, 68, 68, 0.08) 100%);
+  background: rgba(176, 138, 82, 0.1);
   border: 1.5px solid rgba(245, 158, 11, 0.3);
   border-radius: var(--radius-md);
   text-decoration: none;
@@ -555,7 +555,7 @@ a.profileHero-username:active {
   width: 44px;
   height: 44px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: white;
   display: flex;
   align-items: center;
@@ -627,7 +627,7 @@ a.profileHero-username:active {
 }
 
 .profilePhotoStatus-admin {
-  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  background: #b08a52;
   color: #fff;
 }
 

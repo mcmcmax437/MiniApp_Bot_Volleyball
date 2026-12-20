@@ -123,7 +123,9 @@ export function formatGameDateOnly(
   }).format(d);
   // Capitalize first letter (some locales return lowercase weekdays).
   const dayName = weekday.charAt(0).toUpperCase() + weekday.slice(1);
-  return `${pad(p.day)}.${pad(p.month)}.${p.year} - ${dayName}`;
+  // Year only when it differs from the current one (keeps feed dates short).
+  const year = p.year === partsInZone(new Date(), timeZone).year ? '' : `.${p.year}`;
+  return `${dayName}, ${pad(p.day)}.${pad(p.month)}${year}`;
 }
 
 export function formatGameTimeOnly(
