@@ -216,7 +216,7 @@ export function HomePage() {
       <header className="home-hero">
         <div className="home-hero-text">
           <div className="home-hero-eyebrow">
-            <Icon name="map-pin" size={12} />
+            <Icon name="map-pin" size={16} />
             <span>{city}</span>
             <button
               type="button"
@@ -226,13 +226,11 @@ export function HomePage() {
               aria-label="Use my location"
               data-analytics-label="home-use-location"
             >
-              <Icon name={locating ? "loading" : "target"} size={11} />
+              <Icon name={locating ? "loading" : "target"} size={16} />
             </button>
           </div>
           <div className="home-hero-titleRow">
-            <h1 className="home-hero-title">
-              {t('home.hello', { name: firstName })}
-            </h1>
+            <h1 className="home-hero-title">{t('home.heading')}</h1>
             {meQ.data?.isSuperAdmin && (
               <span
                 className="home-hero-adminPill"
@@ -240,8 +238,7 @@ export function HomePage() {
                 aria-label={t('profile.status.admin')}
                 data-analytics-label="home-admin-pill"
               >
-                <Icon name="crown" size={11} />
-                <span>{t('profile.status.admin')}</span>
+                {t('profile.status.admin')}
               </span>
             )}
           </div>
@@ -263,7 +260,6 @@ export function HomePage() {
                 onClick={goWelcome}
                 data-analytics-label="home-skill-pick"
               >
-                <Icon name="award-01" size={11} />
                 <span>{t('home.pickYourLevel')}</span>
               </button>
             ) : null}
@@ -323,16 +319,12 @@ export function HomePage() {
           <Icon name="plus-sign" size={16} />
           {t('home.createGame')}
         </button>
-        <span className="home-cta-hint">{t('home.createGameSub')}</span>
       </div>
 
       {rateGames.length > 0 && (
         <section className="section home-rateSection">
           <div className="section-header">
             <h2 className="section-title">
-              <span className="section-title-icon">
-                <Icon name="award-01" size={16} />
-              </span>
               {t('home.ratePlayers')}
             </h2>
           </div>
@@ -374,14 +366,11 @@ export function HomePage() {
       <section className="section">
         <div className="section-header">
           <h2 className="section-title">
-            <span className="section-title-icon">
-              <Icon name="calendar-01" size={16} />
-            </span>
             {t('home.upcomingGames')}
           </h2>
           <Link to="/games" className="section-action" data-analytics-label="home-see-all">
             {t('home.seeAll')}
-            <Icon name="arrow-right-01" size={12} />
+            <Icon name="arrow-right-01" size={16} />
           </Link>
         </div>
 

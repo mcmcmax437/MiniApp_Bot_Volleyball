@@ -241,7 +241,7 @@ export function ProfilePage() {
               <strong>{LANG_LABELS[language]}</strong>
             </div>
             <div className="profileSummary-row">
-              <span>Reminders</span>
+              <span>{t('profile.reminders')}</span>
               <strong>{formatOffsetsSummary(offsets)}</strong>
             </div>
             <div className="profileSummary-row">
@@ -369,7 +369,7 @@ export function ProfilePage() {
       <section className={`formSection ${remindersOpen ? 'isOpen' : 'formSection-collapsible'}`}>
         <h2 className="formSection-title">
           <span className="formSection-num"><Icon name="bell-dot" size={12} /></span>
-          Reminders
+          {t('profile.reminders')}
           <button
             type="button"
             className="formSection-toggle"

@@ -53,7 +53,15 @@ function toParticipant(u: any): ApiGameParticipantUser {
 }
 
 function formatMoney(minor: number): string {
-  return (minor / 100).toFixed(2);
+  const v = minor / 100;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
+
+/** zł and ₴ read after the number ("20 zł"); $ and € before it. */
+function formatPrice(minor: number, currency: string): string {
+  const sym = CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? currency;
+  const amount = formatMoney(minor);
+  return currency === 'PLN' || currency === 'UAH' ? `${amount} ${sym}` : `${sym}${amount}`;
 }
 
 function timeUntil(iso: string): string {
@@ -108,7 +116,7 @@ export function GameCard({ game }: GameCardProps) {
               </div>
               {game.isClosed && (
                 <span className="closedPill" title={t('game.closed')}>
-                  <Icon name="lock" size={10} /> {t('game.closed')}
+                  <Icon name="lock" size={12} /> {t('game.closed')}
                 </span>
               )}
             </div>
@@ -121,7 +129,7 @@ export function GameCard({ game }: GameCardProps) {
           <div className="gameCard-heroBody">
             <div className="gameCard-heroLeft">
               <div className="gameCard-heroTitle">
-                <Icon name={playTypeIcon(game.playType)} size={14} className="gameCard-heroTitleIcon" />
+                <Icon name={playTypeIcon(game.playType)} size={16} className="gameCard-heroTitleIcon" />
                 <span>{t(`game.playType.${game.playType.toLowerCase()}`)}</span>
                 <SkillBadge
                   level={game.skillLevel}
@@ -131,11 +139,11 @@ export function GameCard({ game }: GameCardProps) {
               </div>
               <div className="gameCard-heroMeta">
                 <span>
-                  <Icon name="calendar-01" size={12} />
+                  <Icon name="calendar-01" size={14} />
                   {formatGameDateOnly(game.startAt, { locale: lang })}
                 </span>
                 <span>
-                  <Icon name="map-pin" size={12} />
+                  <Icon name="map-pin" size={14} />
                   {game.venue.name}
                 </span>
               </div>
@@ -144,8 +152,7 @@ export function GameCard({ game }: GameCardProps) {
               className="gameCard-heroClock"
               aria-label={formatGameTimeOnly(game.startAt, { locale: lang })}
             >
-              <Icon name="clock-01" size={16} className="gameCard-heroClockIcon" />
-              <span className="gameCard-heroTime">
+                            <span className="gameCard-heroTime">
                 {formatGameTimeOnly(game.startAt, { locale: lang })}
               </span>
             </div>
@@ -257,8 +264,7 @@ export function GameCard({ game }: GameCardProps) {
             {game.totalCost > 0 && (
               <div className="gameCard-price">
                 <span className="gameCard-priceValue">
-                  {CURRENCY_SYMBOLS[game.currency] ?? game.currency}
-                  {formatMoney(game.perPlayerCost)}
+                  {formatPrice(game.perPlayerCost, game.currency)}
                 </span>
                 <span className="gameCard-priceLabel">{t('game.perPlayerShort')}</span>
               </div>
@@ -268,7 +274,6 @@ export function GameCard({ game }: GameCardProps) {
 
         {spotsLeft > 0 && spotsLeft <= 3 && game.status === "OPEN" && (
           <div className="gameCard-urgent">
-            <Icon name="bell-dot" size={12} />
             <span>{t(spotsLeft === 1 ? 'game.spotsOneLeft' : 'game.spotsLeft', { n: spotsLeft })}</span>
           </div>
         )}
