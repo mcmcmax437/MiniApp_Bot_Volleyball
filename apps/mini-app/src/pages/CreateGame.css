@@ -615,3 +615,201 @@
 .createHeader::after {
   display: none;
 }
+
+/* ============================================================
+   Parket layout: plain title, each step on its own card, sticky submit.
+   ============================================================ */
+.createForm {
+  gap: 12px;
+}
+
+.createTitle {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 4px 8px;
+}
+
+.createTitle h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.1;
+  font-weight: 600;
+}
+
+.createTitle p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-tertiary);
+}
+
+.createForm .formSection {
+  gap: 12px;
+  padding: 16px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.createForm .formSection-title {
+  padding: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--text-primary);
+}
+
+.createForm .formSection-num {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.createForm .field {
+  margin-bottom: 0;
+}
+
+.createForm .field-row {
+  gap: 12px;
+}
+
+/* Duration: 1–6 h chips instead of a tiny number box */
+.durationChips {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.durationChip {
+  min-height: 36px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.durationChip.isActive {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgba(28, 27, 25, 0.12), 0 0 0 1px var(--border);
+}
+
+/* Cost: amount + currency in one control */
+.costField {
+  display: flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  overflow: hidden;
+}
+
+.createForm .costField input,
+.createForm .costField select {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.createForm .costField input {
+  flex: 1;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.createForm .costField select {
+  width: auto;
+  flex: 0 0 auto;
+  padding-left: 12px;
+  padding-right: 12px;
+  border-left: 1px solid var(--border) !important;
+  color: var(--text-secondary);
+}
+
+.createForm .costSummary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px;
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  border: 0;
+}
+
+.createForm .costSummary-label {
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.createForm .costSummary strong {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cover: one compact row */
+.coverRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.coverRow-thumb {
+  width: 96px;
+  height: 64px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-2);
+}
+
+.coverRow-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.coverRow-hint {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.coverRow-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Submit stays in reach above the bottom nav */
+.createSubmit {
+  position: sticky;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  z-index: 5;
+  padding-top: 8px;
+}
+
+.createSubmit .btn {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+body.keyboard-open .createSubmit {
+  bottom: 8px;
+}

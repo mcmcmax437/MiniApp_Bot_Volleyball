@@ -148,88 +148,90 @@ export function ProfilePage() {
 
   return (
     <div className="profilePage">
-      <header className="profileHero">
-        <div className="profileHero-top">
-          <div className="profileHero-photoWrap">
-            <Photo
-              src={meQ.data.photoUrl ?? tgPhotoUrl}
-              name={fullName}
-              size={84}
-              topLeftBadge={
-                isAdmin ? <AdminCrownBadge title={t('profile.status.admin')} /> : null
-              }
-            />
-          </div>
-          <div className="profileHero-info">
-            <h1 className="profileHero-name">
-              {meQ.data.firstName} {meQ.data.lastName ?? ""}
-            </h1>
-            {meQ.data.username && (
-              <div className="profileHero-meta">
-                <span className="profileHero-username">@{meQ.data.username}</span>
-              </div>
-            )}
-            {meQ.data.evaluatedSkillLevel && meQ.data.skillLevel &&
-              meQ.data.evaluatedSkillLevel !== meQ.data.skillLevel && (
-              <div className="profileHero-eval">
-                <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                  {t('profile.skillFromEvaluations', { n: 1 })}
-                </span>
+      <header className="card profileHead">
+        <div className="profileHead-top">
+          <Photo
+            src={meQ.data.photoUrl ?? tgPhotoUrl}
+            name={fullName}
+            size={64}
+            topLeftBadge={
+              isAdmin ? <AdminCrownBadge title={t('profile.status.admin')} /> : null
+            }
+          />
+          <div className="profileHead-info">
+            <h1 className="profileHead-name">{fullName}</h1>
+            <div className="profileHead-meta">
+              {meQ.data.username && <span>@{meQ.data.username}</span>}
+              {isAdmin && <span className="profileHead-role">{t('profile.status.admin')}</span>}
+            </div>
+            {hasSkillBadge(meQ.data) && (
+              <div className="profileHead-skill" aria-label={t('profile.skill')}>
+                <SkillBadge
+                  level={effectiveSkillLevel(meQ.data)}
+                  wheelchair={!!meQ.data.showWheelchairBadge}
+                  size="md"
+                  withLabel={!meQ.data.showWheelchairBadge}
+                />
               </div>
             )}
           </div>
         </div>
-        {hasSkillBadge(meQ.data) && (
-          // Full-width row under photo+name so long labels never clip.
-          <div className="profileHero-skillBig" aria-label={t('profile.skill')}>
-            <SkillBadge
-              level={effectiveSkillLevel(meQ.data)}
-              wheelchair={!!meQ.data.showWheelchairBadge}
-              size="xl"
-              withLabel={!meQ.data.showWheelchairBadge}
-            />
+        <div className="profileHead-stats">
+          <div>
+            <strong>{hostedQ.data?.length ?? '—'}</strong>
+            <span>{t('profile.gamesHosted')}</span>
           </div>
-        )}
+          <div>
+            <strong>{blacklistQ.data?.length ?? '—'}</strong>
+            <span>{t('profile.blacklist')}</span>
+          </div>
+        </div>
       </header>
 
-      {/* === Section: Quick links === */}
-      <div className="profileLinks">
-        <Link to="/calendar" className="profileLink" data-analytics-label="profile-calendar">
-          <span className="profileLink-icon"><Icon name="calendar-02" size={16} /></span>
-          {t('calendar.title')}
-          <span className="profileLink-arrow"><Icon name="arrow-right-01" size={16} /></span>
+      <nav className="profileGroup" aria-label={t('nav.profile')}>
+        <Link to="/calendar" className="profileRow" data-analytics-label="profile-calendar">
+          <span className="profileRow-icon"><Icon name="calendar-02" size={18} /></span>
+          <span className="profileRow-label">{t('calendar.title')}</span>
+          <Icon name="arrow-right-01" size={16} className="profileRow-chevron" />
         </Link>
-        <Link to="/invitations" className="profileLink" data-analytics-label="profile-invitations">
-          <span className="profileLink-icon"><Icon name="mail-01" size={16} /></span>
-          {t('profile.invitations')}
-          <span className="profileLink-arrow"><Icon name="arrow-right-01" size={16} /></span>
+        <Link to="/invitations" className="profileRow" data-analytics-label="profile-invitations">
+          <span className="profileRow-icon"><Icon name="mail-01" size={18} /></span>
+          <span className="profileRow-label">{t('profile.invitations')}</span>
+          <Icon name="arrow-right-01" size={16} className="profileRow-chevron" />
         </Link>
-        <Link to="/blacklist" className="profileLink" data-analytics-label="profile-blacklist">
-          <span className="profileLink-icon"><Icon name="user-remove-01" size={16} /></span>
-          {t('profile.blacklist')}
-          <span className="profileLink-arrow"><Icon name="arrow-right-01" size={16} /></span>
+        <Link to="/blacklist" className="profileRow" data-analytics-label="profile-blacklist">
+          <span className="profileRow-icon"><Icon name="user-remove-01" size={18} /></span>
+          <span className="profileRow-label">{t('profile.blacklist')}</span>
+          {!!blacklistQ.data?.length && (
+            <span className="profileRow-value">{blacklistQ.data.length}</span>
+          )}
+          <Icon name="arrow-right-01" size={16} className="profileRow-chevron" />
         </Link>
-      </div>
+      </nav>
 
-      <div className="profileEditRow">
+      <div className="profileSectionHead">
+        <h2>{t('profile.settings')}</h2>
         <button
           type="button"
-          className="btn"
+          className="profileSectionHead-action"
           onClick={() => setEditing((v) => !v)}
           data-analytics-label="profile-toggle-edit"
         >
-          {editing ? t('profile.doneEditing') : t('profile.editProfile')}
+          {editing ? t('profile.doneEditing') : t('profile.edit')}
         </button>
       </div>
 
-      <div className="profileTheme">
-        <span className="field-label">{t('theme.label')}</span>
-        <ThemeSwitch />
-      </div>
-
-      {!editing && (
-        <>
-          <div className="card profileSummary">
+      <div className="card profileSettings">
+        <div className="profileSetting">
+          <span className="field-label">{t('profile.city')}</span>
+          <CitySwitch />
+        </div>
+        <div className="profileSetting">
+          <span className="field-label">{t('theme.label')}</span>
+          <ThemeSwitch />
+        </div>
+        {!editing && (
+          <div className="profileSummary">
             <div className="profileSummary-row">
               <span>{t('profile.language')}</span>
               <strong>{LANG_LABELS[language]}</strong>
@@ -239,30 +241,12 @@ export function ProfilePage() {
               <strong>{formatOffsetsSummary(offsets)}</strong>
             </div>
             <div className="profileSummary-row">
-              <span>{t('profile.city')}</span>
-              <strong>{cityKey ? t(`city.${cityKey}`) : (meQ.data?.city || '—')}</strong>
-            </div>
-            <div className="profileSummary-row">
               <span>{t('profile.age')}</span>
               <strong>{age === '' ? '—' : age}</strong>
             </div>
           </div>
-
-          <section className="formSection">
-            <h2 className="formSection-title">{t('profile.activity')}</h2>
-            <div className="card profileSummary">
-              <div className="profileSummary-row">
-                <span>{t('profile.gamesHosted')}</span>
-                <strong>{hostedQ.data?.length ?? '—'}</strong>
-              </div>
-              <div className="profileSummary-row">
-                <span>{t('profile.blacklist')}</span>
-                <strong>{blacklistQ.data?.length ?? '—'}</strong>
-              </div>
-            </div>
-          </section>
-        </>
-      )}
+        )}
+      </div>
 
       {editing && (
       <>
@@ -274,7 +258,7 @@ export function ProfilePage() {
         </h2>
 
         <div className="card profileCard">
-          <div className="field" style={{ marginBottom: 14 }}>
+          <div className="field">
             <label className="field-label" htmlFor="age">
               <Icon name="calendar-01" size={12} className="icon-inline" />
               {t('profile.age')}
@@ -291,13 +275,7 @@ export function ProfilePage() {
             />
           </div>
 
-          <div className="field">
-            <span className="field-label">
-              <Icon name="map-pin" size={12} className="icon-inline" />
-              {t('profile.city')}
-            </span>
-            <CitySwitch />
-          </div>
+
         </div>
       </section>
 
@@ -414,7 +392,7 @@ export function ProfilePage() {
 
       <button
         type="button"
-        className="btn profileLogout"
+        className="profileLogout"
         onClick={async () => {
           if (!window.confirm(t('profile.signOutConfirm'))) return;
           try {
@@ -435,7 +413,6 @@ export function ProfilePage() {
           setTimeout(() => window.location.reload(), 250);
         }}
       >
-        <Icon name="logout-01" size={18} />
         {t('profile.signOut')}
       </button>
     </div>
