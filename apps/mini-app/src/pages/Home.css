@@ -3,156 +3,111 @@
   flex-direction: column;
 }
 
-/* ============================================================
-   Hero block (greeting + mascot)
-   ============================================================ */
-.home-hero {
+/* Top row: city switch + avatar */
+.home-top {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  margin-bottom: 16px;
-  padding: 20px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  position: relative;
-  overflow: hidden;
+  gap: 12px;
+  margin-bottom: 24px;
 }
 
-.home-hero::before,
-.home-hero::after {
-  display: none;
-}
-
-.home-hero-text {
+.home-city {
   flex: 1;
-  min-width: 0;
-  position: relative;
-  z-index: 1;
+  max-width: 280px;
+}
+
+.home-avatar {
+  margin-left: auto;
+  line-height: 0;
+  border-radius: 50%;
+}
+
+/* Heading block */
+.home-hero {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-bottom: 20px;
 }
 
-.home-hero-eyebrow {
-  display: inline-flex;
+.home-hero-titleRow {
+  display: flex;
   align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--text-secondary);
-  max-width: 100%;
-}
-
-.home-hero-eyebrow > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .home-hero-title {
   font-family: var(--font-display);
-  font-size: 28px;
-  line-height: 1.1;
-  font-weight: 500;
+  font-size: 32px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   margin: 0;
   color: var(--text-primary);
-  letter-spacing: -0.02em;
 }
 
 .home-hero-sub {
-  color: var(--text-tertiary);
-  font-size: 13px;
   margin: 0;
-  font-weight: 400;
-  line-height: 1.4;
+  font-size: 14px;
+  color: var(--text-tertiary);
 }
 
-/* ============================================================
-   Compact create CTA (white button + hint)
-   ============================================================ */
-.home-cta-row {
+.home-hero-meta {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 16px;
   flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
-.home-cta-row .btn {
-  flex: 1;
-  min-height: 44px;
-}
-
-.home-cta-hint {
-  font-size: 12px;
+.home-hero-stats {
+  font-size: 14px;
   color: var(--text-tertiary);
-  font-weight: 500;
 }
 
-/* ============================================================
-   Stats strip — three separate cards (matches visual ref)
-   ============================================================ */
-.stat-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 32px;
-  background: transparent;
-  border: none;
-  padding: 0;
-  box-shadow: none;
-}
-
-.stat {
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 12px;
-  text-align: left;
-  min-width: 0;
-}
-
-.stat-value {
-  display: block;
-  font-size: 22px;
-  font-weight: 500;
-  font-family: var(--font-mono);
+.home-hero-stats strong {
   color: var(--text-primary);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-  margin-bottom: 4px;
 }
 
-.stat-label {
+.home-hero-dot {
+  margin: 0 8px;
+  color: var(--text-muted);
+}
+
+.home-hero-adminPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
   font-size: 12px;
-  color: var(--text-tertiary);
-  font-weight: 400;
-  line-height: 1.3;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-strong);
+  white-space: nowrap;
 }
 
-.stat-divider {
-  display: none;
+.home-hero-skillPick {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--brand-soft);
+  color: var(--brand-300);
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
 }
 
-/* ============================================================
-   Hero avatar variant (when user has Telegram photo)
-   ============================================================ */
-.home-hero-avatar {
-  flex-shrink: 0;
-  position: relative;
-  z-index: 1;
+.home-create {
+  min-height: 48px;
+  margin-bottom: 16px;
+  font-size: 15px;
 }
 
-.home-hero-avatar::before {
-  display: none;
-}
-
-/* ============================================================
-   Onboarding banner (shown when user has no skillLevel)
-   ============================================================ */
+/* Banners */
 .home-onboardBanner {
   display: flex;
   align-items: center;
@@ -166,24 +121,20 @@
   font-family: inherit;
   color: var(--text-primary);
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out);
   margin-bottom: 16px;
 }
 
 .home-onboardBanner:hover {
-  background: var(--surface-2);
-}
-
-.home-onboardBanner:active {
-  transform: scale(0.99);
+  border-color: var(--border-strong);
 }
 
 .home-onboardBanner-icon {
   width: 36px;
   height: 36px;
   border-radius: var(--radius-sm);
-  background: var(--surface-3);
-  color: var(--text-secondary);
+  background: var(--brand-soft);
+  color: var(--brand-300);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -198,123 +149,94 @@
 .home-onboardBanner-title {
   font-size: 15px;
   font-weight: 500;
-  color: var(--text-primary);
   margin-bottom: 4px;
 }
 
 .home-onboardBanner-sub {
   font-size: 13px;
   color: var(--text-tertiary);
-  font-weight: 400;
   line-height: 1.4;
 }
 
-.home-onboardBanner i {
-  color: var(--text-tertiary);
+.home-onboardBanner > i {
+  color: var(--text-muted);
 }
 
-/* ============================================================
-   Hero title row (name + admin pill)
-   ============================================================ */
-.home-hero-titleRow {
+/* Week strip */
+.home-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  margin-bottom: 24px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.home-weekDay {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 0;
-}
-
-.home-hero-titleRow .home-hero-title {
-  margin: 0;
-}
-
-/* ============================================================
-   Admin pill (next to name)
-   ============================================================ */
-.home-hero-adminPill {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  font-size: 12px;
-  font-weight: 400;
-  font-family: var(--font-body);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-secondary);
-  border: 1px solid var(--border-strong);
-  white-space: nowrap;
-}
-
-/* ============================================================
-   "Pick your level" inline CTA when user has no skillLevel
-   ============================================================ */
-.home-hero-skillPick {
-  display: inline-flex;
+  flex-direction: column;
   align-items: center;
   gap: 4px;
-  margin: 0;
-  padding: 4px 8px;
+  min-height: 64px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--brand-soft);
   color: var(--text-primary);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-pill);
   cursor: pointer;
-  transition: background var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 
-.home-hero-skillPick:hover {
+.home-weekDay:hover:not(.isActive) {
   background: var(--surface-2);
 }
 
-.home-hero-skillPick:active {
-  transform: scale(0.98);
+.home-weekDay-name {
+  font-size: 11px;
+  color: var(--text-tertiary);
 }
 
-/* ============================================================
-   Skill badge — compact display-only chip under the greeting.
-   ============================================================ */
-.home-hero-skill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
+.home-weekDay-num {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Meta row: skill + open-games line share one compact band */
-.home-hero-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
+.home-weekDay-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
 }
 
-.home-hero-meta .home-hero-sub {
-  flex: 1 1 auto;
-  min-width: 0;
+.home-weekDay-dot.isOn {
+  background: var(--brand);
 }
 
-/* v3 additions */
-
-.home-hero-photoWrap {
-  position: relative;
-  display: inline-block;
-  flex-shrink: 0;
-  z-index: 1;
+.home-weekDay.isToday .home-weekDay-num {
+  color: var(--brand-300);
 }
 
-.home-hero-photoWrap::before {
-  display: none;
+.home-weekDay.isActive {
+  background: var(--text-primary);
+  color: var(--bg-0);
 }
 
-.home-hero-locateBtn { background: transparent; border: none; color: var(--text-tertiary); width: 28px; height: 28px; margin-left: 4px; border-radius: var(--radius-sm); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex-shrink: 0; }
-.home-hero-locateBtn:hover { background: var(--surface-2); color: var(--text-primary); }
+.home-weekDay.isActive .home-weekDay-name {
+  color: var(--bg-0);
+  opacity: 0.7;
+}
 
+.home-weekDay.isActive .home-weekDay-num {
+  color: var(--bg-0);
+}
+
+/* Rate players */
 .home-rateSection {
-  margin-bottom: 8px;
+  margin-bottom: 16px;
 }
 
 .home-rateCard {
@@ -348,13 +270,11 @@
 }
 
 .home-rateCard-sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text-tertiary);
-  font-weight: 500;
 }
 
-.home-rateCard i {
-  color: var(--text-tertiary);
+.home-rateCard > i {
+  color: var(--text-muted);
   flex-shrink: 0;
 }
-

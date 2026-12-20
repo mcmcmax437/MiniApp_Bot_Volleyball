@@ -120,6 +120,9 @@ model User {
   showWheelchairBadge Boolean @default(false)
   /// Admin-granted: user may hold anonymous (“Incognito”) seats like an admin.
   canReserveSeats Boolean @default(false)
+  /// When the player was shown the first-launch level picker. Set once;
+  /// the picker never opens again for this account, on any device.
+  welcomeSeenAt   DateTime?
 
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt

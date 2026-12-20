@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from 'react-query';
 import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { TelegramProvider } from './tg';
+import { initTheme } from './lib/theme';
 import './App.css';
+
+initTheme();
 
 const queryClient = new QueryClient({
   defaultOptions: {

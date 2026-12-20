@@ -13,7 +13,9 @@ import { Photo } from "../Photo";
 import { SkillBadge } from "../SkillBadge";
 import { AdminCrownBadge } from "../AdminCrownBadge";
 import { useI18n, LANG_LABELS, LANG_FLAGS } from "../i18n";
-import { reverseGeocode } from "../geo";
+import { CitySwitch } from "../components/CitySwitch";
+import { ThemeSwitch } from "../components/ThemeSwitch";
+import { cityKeyOf } from "../lib/cities";
 import { effectiveSkillLevel, hasSkillBadge } from "../lib/skill";
 import "./Profile.css";
 
@@ -60,7 +62,6 @@ export function ProfilePage() {
   const { photoUrl: tgPhotoUrl } = useTelegram();
 
   const [age, setAge] = useState<number | "">("");
-  const [city, setCity] = useState("");
   // Reminders default to "1h only" (matches the first preset). The section is
   // also collapsed by default — the user only sees a small chip with the
   // current summary, and taps to expand the picker if they want to change.
@@ -72,7 +73,6 @@ export function ProfilePage() {
   useEffect(() => {
     if (!meQ.data) return;
     setAge(meQ.data.age ?? "");
-    setCity(meQ.data.city);
     setOffsets(meQ.data.reminderOffsets ?? []);
     if (meQ.data.language && SUPPORTED_LANGUAGES.includes(meQ.data.language)) {
       setLanguageState(meQ.data.language);
@@ -106,7 +106,6 @@ export function ProfilePage() {
     () =>
       api.updateMe({
         age: age === "" ? undefined : Number(age),
-        city: city || undefined,
         reminderOffsets: offsets,
         language,
       }),
@@ -119,17 +118,7 @@ export function ProfilePage() {
     },
   );
 
-  // Geolocation request — best-effort, non-blocking
-  const requestLocation = async () => {
-    if (!navigator.geolocation) return;
-    return new Promise<{ lat: number; lng: number } | null>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => resolve(null),
-        { timeout: 8000, enableHighAccuracy: false, maximumAge: 600_000 },
-      );
-    });
-  };
+  const cityKey = cityKeyOf(meQ.data?.city);
 
   if (meQ.isLoading) {
     return (
@@ -233,6 +222,11 @@ export function ProfilePage() {
         </button>
       </div>
 
+      <div className="profileTheme">
+        <span className="field-label">{t('theme.label')}</span>
+        <ThemeSwitch />
+      </div>
+
       {!editing && (
         <>
           <div className="card profileSummary">
@@ -246,7 +240,7 @@ export function ProfilePage() {
             </div>
             <div className="profileSummary-row">
               <span>{t('profile.city')}</span>
-              <strong>{city || '—'}</strong>
+              <strong>{cityKey ? t(`city.${cityKey}`) : (meQ.data?.city || '—')}</strong>
             </div>
             <div className="profileSummary-row">
               <span>{t('profile.age')}</span>
@@ -298,44 +292,11 @@ export function ProfilePage() {
           </div>
 
           <div className="field">
-            <label className="field-label" htmlFor="city">
+            <span className="field-label">
               <Icon name="map-pin" size={12} className="icon-inline" />
               {t('profile.city')}
-            </label>
-            <div className="cityRow">
-              <input
-                id="city"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                onFocus={(e) => scrollIntoViewSafe(e.currentTarget)}
-                placeholder="e.g. Kyiv"
-                className="cityRow-input"
-              />
-              <button
-                type="button"
-                className="cityRow-locateBtn"
-                onClick={async () => {
-                  const pos = await requestLocation();
-                  if (!pos) return;
-                  const patch: Record<string, unknown> = {
-                    lat: pos.lat,
-                    lng: pos.lng,
-                  };
-                  const resolved = await reverseGeocode(pos.lat, pos.lng);
-                  if (resolved) {
-                    patch.city = resolved;
-                    setCity(resolved);
-                  }
-                  await api.updateMe(patch as any);
-                  qc.invalidateQueries(['me']);
-                }}
-                title="Use my location"
-                aria-label="Use my location"
-                data-analytics-label="profile-use-location"
-              >
-                <Icon name="map-pin" size={14} />
-              </button>
-            </div>
+            </span>
+            <CitySwitch />
           </div>
         </div>
       </section>
@@ -460,7 +421,6 @@ export function ProfilePage() {
             await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" });
           } catch {}
           try {
-            localStorage.removeItem("volley:onboarded:v1");
             localStorage.removeItem("volley:lang:v1");
             sessionStorage.removeItem("volley:analytics:queue:v1");
           } catch {}

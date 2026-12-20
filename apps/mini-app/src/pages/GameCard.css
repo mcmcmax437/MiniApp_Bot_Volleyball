@@ -1,197 +1,213 @@
-.gameCard-link {
-  text-decoration: none;
-  color: inherit;
-  display: block;
-  margin-bottom: 12px;
-  border-radius: var(--radius-lg);
-}
-
-.card.gameCard {
-  /* Cover runs edge to edge; the card radius clips it. */
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  isolation: isolate;
-}
-
 /* ============================================================
-   Hero — cover image as background with overlaid text.
-   Keeps the card compact so the home feed scrolls further.
-   Mirrors the `detailHero` pattern used on the GameDetail page.
+   Game row ("Parket"): time column + venue, seat strip, meta.
    ============================================================ */
-.gameCard-hero {
-  position: relative;
-  height: 168px;
+.gameCard {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  margin-bottom: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text-primary);
+  text-decoration: none;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-out);
+}
+
+.gameCard:hover {
+  border-color: var(--border-strong);
+}
+
+.gameCard:active {
+  transform: scale(0.99);
+}
+
+.gameCard.isInactive {
   background: var(--surface-2);
-  isolation: isolate;
 }
 
-.gameCard-heroImg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  z-index: 0;
+.gameCard.isInactive .gameCard-time,
+.gameCard.isInactive .gameCard-venue {
+  color: var(--text-tertiary);
 }
 
-.gameCard-heroImg-fallback {
-  display: none;
-}
-
-.gameCard-heroOverlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    180deg,
-    rgba(0, 0, 0, 0.18) 0%,
-    rgba(0, 0, 0, 0.05) 35%,
-    rgba(0, 0, 0, 0.78) 100%
-  );
-  z-index: 1;
-  pointer-events: none;
-}
-
-.gameCard-heroTop {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 16px 0;
-}
-
-.gameCard-heroStatus {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.gameCard-heroPill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--text-inverse);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 4px 8px;
-  border-radius: 8px;
-}
-
-.gameCard-heroBody {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  padding: 12px 16px;
-  color: #fff;
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.gameCard-heroLeft {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column-reverse; /* title closest to bottom, meta above */
-  gap: 4px;
-}
-
-.gameCard-heroTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 500;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
-  color: #fff;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
-}
-
-.gameCard-heroTitleIcon {
-  color: rgba(255, 255, 255, 0.8);
-}
-
-/* Host-set game level — sits beside play type on the hero. */
-.gameCard-heroSkill {
-  flex-shrink: 0;
-  box-shadow: none;
-  vertical-align: middle;
-}
-
-.gameCard-heroMeta {
+.gameCard-when {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  color: rgba(255, 255, 255, 0.85);
-  font-size: 12px;
-  font-weight: 400;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  gap: 2px;
+  width: 64px;
+  flex-shrink: 0;
 }
 
-.gameCard-heroMeta > span {
-  display: inline-flex;
+.gameCard-time {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.gameCard-day {
+  font-size: 12px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
+}
+
+.gameCard-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.gameCard-row {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+}
+
+.gameCard-venue {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.gameCard-heroMeta i {
-  color: rgba(255, 255, 255, 0.75);
-  flex-shrink: 0;
-}
-
-/* Big start-time clock — bottom-right of the hero cover. */
-.gameCard-heroClock {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: rgba(14, 14, 14, 0.72);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1) inset;
-}
-
-.gameCard-heroClockIcon {
-  color: rgba(255, 255, 255, 0.92);
-  flex-shrink: 0;
-}
-
-.gameCard-heroTime {
-  /* Scoreboard figure: mono + tabular, same voice as the 7/12 counter. */
-  font-family: var(--font-mono);
-  font-size: 24px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0;
-  color: #fff;
+.gameCard-price {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-/* ============================================================
-   Status badge (dot + label) — used inside the hero overlay.
-   ============================================================ */
+/* Seat strip: the signature. One square per spot. */
+.gameCard-seatsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gameCard-seats {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.gameCard-seat {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--surface-3);
+}
+
+.gameCard-seat.isTaken {
+  background: var(--text-primary);
+}
+
+.gameCard-seat.isHeld {
+  background: var(--text-muted);
+}
+
+.gameCard-seatBar {
+  position: relative;
+  width: 96px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.gameCard-seatBar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--text-primary);
+}
+
+.gameCard-spots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gameCard-spots.tone-accent { color: var(--brand-300); }
+.gameCard-spots.tone-muted { color: var(--text-tertiary); }
+.gameCard-spots.tone-live { color: var(--success); }
+
+.gameCard-liveDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gameCard-meta {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.gameCard-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.gameCard-closed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gameCard-people {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.gameCard-person {
+  margin: 0 0 0 -6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  line-height: 0;
+  border-radius: 50%;
+}
+
+.gameCard-person:first-child {
+  margin-left: 0;
+}
+
+.gameCard-people .photo {
+  box-shadow: 0 0 0 2px var(--surface-1);
+  font-size: 10px;
+}
+
+.gameCard-more {
+  margin-left: 4px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Status badge (still used on the game detail hero). */
 .badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
   gap: 6px;
   padding: 4px 8px;
   border-radius: var(--radius-pill);
@@ -203,7 +219,6 @@
   color: #fff;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
 }
 
 .badge-dot {
@@ -213,34 +228,15 @@
   background: currentColor;
 }
 
-.badge-open {
-  color: #8fd1b0;
-}
-.badge-full {
-  color: #d9b77c;
-}
-.badge-live {
-  color: #e88a8a;
-}
-.badge-live .badge-dot {
-  animation: badge-live-pulse 1.2s ease-in-out infinite;
-}
-@keyframes badge-live-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(0.85); }
-}
-.badge-cancelled {
-  color: #e88a8a;
-}
-.badge-finished {
-  color: rgba(255, 255, 255, 0.7);
-}
+.badge-open { color: #8fd1b0; }
+.badge-full { color: #e6c48a; }
+.badge-live { color: #8fd1b0; }
+.badge-cancelled { color: #f0a0a0; }
+.badge-finished { color: rgba(255, 255, 255, 0.75); }
 
 .closedPill {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  text-align: center;
   gap: 4px;
   padding: 4px 8px;
   border-radius: var(--radius-pill);
@@ -249,166 +245,4 @@
   line-height: 1;
   background: rgba(14, 14, 14, 0.6);
   color: #fff;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
-}
-
-/* ============================================================
-   Compact info row below the hero.
-   ============================================================ */
-.gameCard-info {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-}
-
-/* Avatar row: host first, then other participants. Each avatar is
-   36px and stacks with a -10px overlap so the row stays compact.
-   The Photo component now renders an outer `.photoWrap` (positioning
-   context) around the inner `.photo`, so we target the wrapper to
-   make the overlap + z-index work. */
-.gameCard-playersRow {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding: 4px 0 8px;
-  margin-bottom: -4px;
-}
-
-.gameCard-playerBtn {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  margin-right: -8px;
-  position: relative;
-  z-index: 0;
-  line-height: 0;
-  border-radius: 50%;
-}
-
-.gameCard-playerBtn:active {
-  transform: scale(0.94);
-}
-
-/* The inner .photo (now inside .photoWrap) gets the white ring that
-   visually separates overlapping avatars. The wrapper keeps the badge
-   positioning context. */
-.gameCard-playersRow .photoWrap .photo {
-  box-shadow: 0 0 0 2px var(--surface-1);
-}
-
-/* Right-most avatar wins the z-index so it covers the previous avatar's
-   left edge AND the previous avatar's bottom-right skill badge stays
-   hidden. From the user's perspective, the badge belongs to the avatar
-   it's visually attached to (the rightmost edge of each avatar). */
-.gameCard-playerBtn:nth-of-type(1) { z-index: 1; }
-.gameCard-playerBtn:nth-of-type(2) { z-index: 2; }
-.gameCard-playerBtn:nth-of-type(3) { z-index: 3; }
-.gameCard-playerBtn:nth-of-type(4) { z-index: 4; }
-.gameCard-playerBtn:nth-of-type(5) { z-index: 5; }
-
-.gameCard-playersMore {
-  margin-left: 12px;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-tertiary);
-  font-variant-numeric: tabular-nums;
-}
-
-.gameCard-hostSub {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  font-weight: 400;
-  text-align: right;
-  line-height: 1.3;
-  white-space: nowrap;
-  /* Keep this entire line on one line — the per-player count and the
-     free-spots tag should never wrap. */
-}
-
-.gameCard-hostSub strong {
-  color: var(--text-primary);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.gameCard-capacityFree {
-  color: var(--success);
-  font-weight: 500;
-}
-
-.gameCard-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  flex-shrink: 0;
-  max-width: 50%;
-}
-
-.gameCard-tags {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.gameCard-price {
-  text-align: right;
-  line-height: 1.05;
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  white-space: nowrap;
-  /* Belt-and-suspenders: even on very narrow phones we never want
-     "zł25.00" and "/player" splitting across two lines. The right
-     column will overflow-ellipsis the players count instead, which is
-     the lower-information of the two values. */
-}
-
-.gameCard-priceValue {
-  font-size: 15px;
-  font-weight: 500;
-  font-family: var(--font-mono);
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.gameCard-priceLabel {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  font-weight: 400;
-}
-
-/* ============================================================
-   Urgent: low spots
-   ============================================================ */
-.gameCard-urgent {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 16px 16px;
-  padding: 4px 8px;
-  background: var(--warning-soft);
-  color: #c9a46a;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
-  font-weight: 500;
-  align-self: flex-start;
-}
-
-/* Smaller level chips on the overlapping avatar row so initials stay readable. */
-.gameCard-playersRow .skillBadge-on-photo {
-  bottom: -4px;
-  right: -4px;
-  padding: 1px 4px;
-  font-size: 9px;
-  box-shadow: none;
 }

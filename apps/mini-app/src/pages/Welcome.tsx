@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useMutation, useQueryClient } from "react-query";
+import { useMutation, useQuery, useQueryClient } from "react-query";
 import { useApi, SKILL_LEVELS, SkillLevel } from "../api";
 import { useTelegram } from "../tg";
 import { useI18n } from "../i18n";
 import { Photo } from "../Photo";
 import { Icon, IconName } from "../Icon";
+import { CitySwitch } from "../components/CitySwitch";
+import { needsLevelPick, welcomeSeen } from "../lib/onboarding";
 import "./Welcome.css";
 
 const STEPS_ONBOARD: readonly Step[] = ["intro", "skill", "done"];
@@ -51,6 +53,23 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
   const [step, setStep] = useState<Step>(mode === "change" ? "skill" : "intro");
   const [selected, setSelected] = useState<SkillLevel | null>(initialLevel);
   const [expandedLevel, setExpandedLevel] = useState<SkillLevel | null>(null);
+  const meQ = useQuery(["me"], () => api.me(), { retry: false });
+
+  // One shot: opening the onboarding marks it seen for this player, and a
+  // player who already has a level is sent home instead of re-picking.
+  useEffect(() => {
+    if (mode !== "onboard" || !meQ.data) return;
+    if (!welcomeSeen(meQ.data)) {
+      api
+        .updateMe({ welcomeSeen: true })
+        .then((u) => u && qc.setQueryData(["me"], u))
+        .catch(() => undefined);
+    }
+    if (!needsLevelPick(meQ.data) && step !== "done") {
+      navigate("/", { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, meQ.data?.id]);
 
   const save = useMutation(
     () => api.updateMe({ skillLevel: selected! }),
@@ -67,11 +86,6 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
         // up again for this device, even if the server temporarily returns
         // skillLevel=null. Only relevant for the first-time onboard flow —
         // a returning "change my level" visit shouldn't write this flag.
-        if (mode === "onboard") {
-          try {
-            localStorage.setItem("volley:onboarded:v1", "1");
-          } catch {}
-        }
         setStep("done");
         webApp?.HapticFeedback?.notificationOccurred?.("success");
         // Brief celebration then auto-dismiss to home. In "change" mode
@@ -163,6 +177,11 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
                 <div className="welcome-featureDesc">{t('welcome.feature.organize.desc')}</div>
               </div>
             </div>
+          </div>
+
+          <div className="welcome-city">
+            <span className="field-label">{t('city.pick')}</span>
+            <CitySwitch />
           </div>
 
           <button className="btn welcome-cta" onClick={() => setStep("skill")}>

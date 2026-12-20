@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { useApi, type PlayType } from "../api";
 import { useI18n } from "../i18n";
 import { FILTER_GAMES_BY_CITY } from "../lib/city-filter";
+import { cityFilterFor, cityKeyOf } from "../lib/cities";
 import { GameCard } from "./GameCard";
 import { Icon } from "../Icon";
 import "./Games.css";
@@ -32,7 +33,8 @@ export function GamesPage() {
 
   const cityQ = useQuery(["default-city"], () => api.defaultCity());
   const meQ = useQuery(["me"], () => api.me());
-  const filterCity = meQ.data?.city || cityQ.data?.city || undefined;
+  const filterCity = cityFilterFor(meQ.data?.city);
+  const cityKey = cityKeyOf(meQ.data?.city);
 
   const listArgs = useMemo(() => {
     const today = quick === "TODAY" ? todayRange() : null;
@@ -53,9 +55,7 @@ export function GamesPage() {
     ["games", "list", JSON.stringify(listArgs)],
     () => api.listGames(listArgs),
     {
-      enabled: FILTER_GAMES_BY_CITY
-        ? !!cityQ.data || !!meQ.data?.city
-        : !!meQ.data || cityQ.isFetched,
+      enabled: !!meQ.data || cityQ.isFetched,
     },
   );
 
@@ -90,9 +90,7 @@ export function GamesPage() {
         <div style={{ flex: 1 }}>
           <h1 className="page-header-title">{t("games.title")}</h1>
           <p className="page-header-sub">
-            {FILTER_GAMES_BY_CITY
-              ? `${filterCity ?? "your city"} · `
-              : ""}
+            {FILTER_GAMES_BY_CITY && cityKey ? `${t(`city.${cityKey}`)} · ` : ""}
             {count} game{count === 1 ? "" : "s"}
           </p>
         </div>
