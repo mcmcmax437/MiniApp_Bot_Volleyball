@@ -14,6 +14,7 @@ import { SkillBadge } from "../SkillBadge";
 import { AdminCrownBadge } from "../AdminCrownBadge";
 import { useI18n, LANG_LABELS, LANG_FLAGS } from "../i18n";
 import { CitySwitch } from "../components/CitySwitch";
+import { ThemeSwitch } from "../components/ThemeSwitch";
 import { cityKeyOf } from "../lib/cities";
 import { effectiveSkillLevel, hasSkillBadge } from "../lib/skill";
 import "./Profile.css";
@@ -221,6 +222,11 @@ export function ProfilePage() {
         </button>
       </div>
 
+      <div className="profileTheme">
+        <span className="field-label">{t('theme.label')}</span>
+        <ThemeSwitch />
+      </div>
+
       {!editing && (
         <>
           <div className="card profileSummary">
@@ -415,7 +421,6 @@ export function ProfilePage() {
             await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" });
           } catch {}
           try {
-            localStorage.removeItem("volley:onboarded:v1");
             localStorage.removeItem("volley:lang:v1");
             sessionStorage.removeItem("volley:analytics:queue:v1");
           } catch {}

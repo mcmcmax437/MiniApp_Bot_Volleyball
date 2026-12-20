@@ -30,6 +30,8 @@ import { useAnalytics } from './hooks/useAnalytics';
 import { useInvitationRealtime } from './hooks/useInvitationRealtime';
 import { setAppTimeZone } from './lib/datetime';
 import { parseGameStartParam } from './lib/share-game';
+import { needsLevelPick, welcomeSeen } from './lib/onboarding';
+import { useLocation } from 'react-router-dom';
 import './App.css';
 
 function LoadingScreen() {
@@ -50,24 +52,6 @@ function LoadingScreen() {
       </div>
     </div>
   );
-}
-
-const ONBOARDED_KEY = 'volley:onboarded:v1';
-
-function hasOnboardedLocally(): boolean {
-  try {
-    return localStorage.getItem(ONBOARDED_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function markOnboardedLocally() {
-  try {
-    localStorage.setItem(ONBOARDED_KEY, '1');
-  } catch {
-    /* ignore */
-  }
 }
 
 /**
@@ -135,6 +119,8 @@ export function App() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { t } = useI18n();
+  const location = useLocation();
+  const onWelcome = location.pathname.startsWith('/welcome');
   useAnalytics();
 
   const meQ = useQuery(['me'], () => api.me(), {
@@ -191,21 +177,15 @@ export function App() {
     navigate(`/games/${gameId}`, { replace: true });
   }, [ready, navigate]);
 
-  // Onboarding redirect
+  // Level onboarding: auto-open the picker once, only for a player with no
+  // level at all. See lib/onboarding.ts.
   useEffect(() => {
-    if (!meQ.data) return;
+    const me = meQ.data;
+    if (!me) return;
     if (window.location.pathname !== '/') return;
-    if (hasOnboardedLocally()) return;
-    if (meQ.data.skillLevel == null) {
-      navigate('/welcome', { replace: true });
-    } else {
-      markOnboardedLocally();
-    }
+    if (!needsLevelPick(me) || welcomeSeen(me.id)) return;
+    navigate('/welcome', { replace: true });
   }, [meQ.data]);
-
-  useEffect(() => {
-    (window as any).__markVolleyOnboarded = markOnboardedLocally;
-  }, []);
 
   if (!ready) return <LoadingScreen />;
 
@@ -320,6 +300,7 @@ export function App() {
         </Routes>
       </div>
 
+      {!onWelcome && (
       <nav className="bottom-nav" aria-label="Main navigation">
         <NavLink
           to="/"
@@ -375,6 +356,7 @@ export function App() {
           </NavLink>
         )}
       </nav>
+      )}
 
       {/* Post-game skill ratings: prompts every participant of a finished
           game on their next app open, not just the host at finish-time. */}

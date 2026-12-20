@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { applyTheme } from './lib/theme';
 
 interface TelegramContextValue {
   initData: string;
@@ -133,10 +134,8 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
       setWebApp(tg);
       tg.ready();
       tg.expand();
-      // Light "Parket" theme: match Telegram's header and page background.
-      tg.setHeaderColor?.('#f5f4f0');
-      tg.setBackgroundColor?.('#f5f4f0');
-      tg.setBottomBarColor?.('#ffffff');
+      // Header/background colours follow the theme (lib/theme.ts).
+      applyTheme();
 
       const KEYBOARD_THRESHOLD = 200;
       const updateKeyboard = () => {

@@ -139,8 +139,13 @@ export class MeController {
     // drives the user-facing badge. If the client is changing it (including
     // clearing it), kick a recompute so the cached `evaluatedSkillLevel`
     // reflects the new self-value against existing peer evaluations.
-    const skillLevelChanged =
-      dto.skillLevel !== undefined && dto.skillLevel !== me.skillLevel;
+    //
+    // The self level is picked once, at onboarding. After that only peer
+    // ratings (and admins, via their own endpoints) move it, so a second
+    // self pick is ignored.
+    const selfLevel =
+      me.skillLevel == null && dto.skillLevel != null ? dto.skillLevel : undefined;
+    const skillLevelChanged = selfLevel !== undefined;
 
     const defaultCity = this.config.get<string>('DEFAULT_CITY') ?? undefined;
     const city =
@@ -152,7 +157,7 @@ export class MeController {
       where: { id: me.id },
       data: {
         age: dto.age ?? undefined,
-        skillLevel: dto.skillLevel === undefined ? undefined : dto.skillLevel,
+        skillLevel: selfLevel,
         city,
         reminderOffsets: dto.reminderOffsets ?? undefined,
         language: dto.language ?? undefined,

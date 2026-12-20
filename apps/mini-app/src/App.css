@@ -102,6 +102,65 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+
+/* ============================================================
+   "Parket" dark: warm graphite, same court-orange accent.
+   ============================================================ */
+:root[data-theme="dark"] {
+  --bg-0: #161513;
+  --bg-1: #1e1d1a;
+  --bg-2: #1a1917;
+  --bg-3: #23221f;
+  --bg-elevated: #1e1d1a;
+  --bg-deep: #161513;
+
+  --surface-1: #1e1d1a;
+  --surface-2: #262522;
+  --surface-3: #33312d;
+  --surface-hover: #23221f;
+
+  --border-subtle: rgba(242, 240, 235, 0.05);
+  --border: rgba(242, 240, 235, 0.09);
+  --border-strong: rgba(242, 240, 235, 0.16);
+
+  --text-primary: #f2f0eb;
+  --text-secondary: #c9c6bf;
+  --text-tertiary: #a19e97;
+  --text-muted: #7a7771;
+  --text-inverse: #ffffff;
+
+  --brand-50: #2a1d17;
+  --brand-100: #3a241a;
+  --brand-200: #e8825c;
+  --brand-300: #ec8a64;
+  --brand-400: #d9623a;
+  --brand: #c8502a;
+  --brand-600: #b8471f;
+  --brand-700: #a8411c;
+  --brand-soft: rgba(217, 98, 58, 0.16);
+
+  --gradient-brand: #c8502a;
+  --gradient-brand-subtle: rgba(217, 98, 58, 0.08);
+  --gradient-cool: #33312d;
+  --gradient-success: #4f9e76;
+  --gradient-danger: #c95a4d;
+
+  --success: #6cc095;
+  --success-soft: rgba(108, 192, 149, 0.14);
+  --warning: #dcaa58;
+  --warning-soft: rgba(220, 170, 88, 0.14);
+  --danger: #e57a6c;
+  --danger-soft: rgba(229, 122, 108, 0.12);
+  --info: #8db1d8;
+  --info-soft: rgba(141, 177, 216, 0.14);
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
 /* ============================================================
    Reset
    ============================================================ */

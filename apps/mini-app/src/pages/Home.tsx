@@ -17,14 +17,6 @@ import { CitySwitch } from "../components/CitySwitch";
 import { GameCard } from "./GameCard";
 import "./Home.css";
 
-function hasOnboardedLocally(): boolean {
-  try {
-    return localStorage.getItem("volley:onboarded:v1") === "1";
-  } catch {
-    return false;
-  }
-}
-
 /** Ukrainian/Russian/Polish-safe plural pick (one / few / many). */
 function pluralForm(n: number): "one" | "few" | "many" {
   const a = n % 10;
@@ -106,18 +98,9 @@ export function HomePage() {
     ? upcoming.filter((g) => gameDayParts(g.startAt).key === pickedDay)
     : upcoming.slice(0, 5);
 
-  const needsOnboarding =
-    meQ.data != null &&
-    effectiveSkillLevel(meQ.data) == null &&
-    !hasOnboardedLocally();
-
   const goCreate = () => {
     webApp?.HapticFeedback?.impactOccurred?.("medium");
     navigate("/create");
-  };
-  const goWelcome = () => {
-    webApp?.HapticFeedback?.impactOccurred?.("light");
-    navigate("/welcome");
   };
 
   const heading = cityKey ? t(`home.heading.${cityKey}`) : t("home.heading.all");
@@ -144,22 +127,13 @@ export function HomePage() {
         </div>
         {!cityKey && meQ.data && <p className="home-hero-sub">{t("city.pick")}</p>}
         <div className="home-hero-meta">
-          {hasSkillBadge(meQ.data) ? (
+          {hasSkillBadge(meQ.data) && (
             <SkillBadge
               level={effectiveSkillLevel(meQ.data)}
               wheelchair={!!meQ.data?.showWheelchairBadge}
               size="sm"
             />
-          ) : !hasOnboardedLocally() ? (
-            <button
-              type="button"
-              className="home-hero-skillPick"
-              onClick={goWelcome}
-              data-analytics-label="home-skill-pick"
-            >
-              {t("home.pickYourLevel")}
-            </button>
-          ) : null}
+          )}
           <span className="home-hero-stats">
             <strong>{openGames.length}</strong> {t(`home.stat.open.${openForm}`)}
             <span className="home-hero-dot">·</span>
@@ -190,19 +164,6 @@ export function HomePage() {
           <div className="home-onboardBanner-text">
             <div className="home-onboardBanner-title">{t("home.botAlerts")}</div>
             <div className="home-onboardBanner-sub">{t("home.botAlertsSub")}</div>
-          </div>
-          <Icon name="arrow-right-01" size={16} />
-        </button>
-      )}
-
-      {needsOnboarding && (
-        <button type="button" className="home-onboardBanner" onClick={goWelcome}>
-          <div className="home-onboardBanner-icon">
-            <Icon name="award-01" size={18} />
-          </div>
-          <div className="home-onboardBanner-text">
-            <div className="home-onboardBanner-title">{t("home.pickYourLevel")}</div>
-            <div className="home-onboardBanner-sub">{t("home.pickYourLevelSub")}</div>
           </div>
           <Icon name="arrow-right-01" size={16} />
         </button>
