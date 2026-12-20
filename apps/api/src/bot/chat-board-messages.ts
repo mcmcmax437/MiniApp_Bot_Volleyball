@@ -17,6 +17,8 @@ export type BoardGame = {
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
+  /** Telegram ids of players in the game (to mark "you're in"). */
+  playerTgIds: string[];
 };
 
 export function boardLang(locale?: string | null): BoardLang {
@@ -45,6 +47,12 @@ const COPY: Record<
     open: string;
     adminsOnly: string;
     widgetsUnsupported: string;
+    join: string;
+    joined: string;
+    already: string;
+    needApp: string;
+    noSeats: string;
+    failed: string;
   }
 > = {
   uk: {
@@ -56,6 +64,12 @@ const COPY: Record<
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
     widgetsUnsupported: 'Telegram поки не підтримує віджети в цьому чаті.',
+    join: 'Іду',
+    joined: 'Ти в грі ✓',
+    already: 'Ти вже в цій грі',
+    needApp: 'Спершу відкрий VolleyBot один раз, щоб створити профіль.',
+    noSeats: 'Місць уже немає',
+    failed: 'Не вдалося записатися. Спробуй у VolleyBot.',
   },
   ru: {
     title: 'Игры',
@@ -66,6 +80,12 @@ const COPY: Record<
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
     widgetsUnsupported: 'Telegram пока не поддерживает виджеты в этом чате.',
+    join: 'Иду',
+    joined: 'Ты в игре ✓',
+    already: 'Ты уже в этой игре',
+    needApp: 'Сначала открой VolleyBot один раз, чтобы создать профиль.',
+    noSeats: 'Мест уже нет',
+    failed: 'Не удалось записаться. Попробуй в VolleyBot.',
   },
   pl: {
     title: 'Gry',
@@ -76,6 +96,12 @@ const COPY: Record<
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
     widgetsUnsupported: 'Telegram nie obsługuje jeszcze widżetów na tym czacie.',
+    join: 'Gram',
+    joined: 'Jesteś w grze ✓',
+    already: 'Już jesteś w tej grze',
+    needApp: 'Najpierw otwórz VolleyBot raz, żeby założyć profil.',
+    noSeats: 'Brak miejsc',
+    failed: 'Nie udało się zapisać. Spróbuj w VolleyBot.',
   },
   en: {
     title: 'Games',
@@ -86,6 +112,12 @@ const COPY: Record<
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
     widgetsUnsupported: 'Telegram does not support widgets in this chat yet.',
+    join: "I'm in",
+    joined: "You're in ✓",
+    already: "You're already in this game",
+    needApp: 'Open VolleyBot once first to create your profile.',
+    noSeats: 'No seats left',
+    failed: "Couldn't join. Try in VolleyBot.",
   },
 };
 
@@ -131,35 +163,58 @@ function seats(g: BoardGame, lang: BoardLang): string {
   return `${g.occupied}/${g.spotsTotal}`;
 }
 
-/** HTML body of the pinned board message. */
-export function boardText(opts: {
-  city: string;
+/** "Пт 25.12" */
+export function shortDay(date: Date, lang: BoardLang): string {
+  const wd = fmt(date, lang, { weekday: 'short' }).replace('.', '');
+  const dm = fmt(date, lang, { day: '2-digit', month: '2-digit' });
+  return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${dm}`;
+}
+
+/** Group boards show this many games as buttons. */
+export const BOARD_BUTTON_GAMES = 8;
+
+/** Callback data for "I'm in" on a group board. */
+export const JOIN_CB_PREFIX = 'bj:';
+
+/**
+ * HTML body of the board message. Games themselves are buttons
+ * (see boardKeyboard), so the text is just the title.
+ */
+export function boardText(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
+  const c = COPY[opts.lang];
+  const title = `🏐 <b>${c.title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+  return opts.games.length ? title : `${title}\n\n${c.empty}`;
+}
+
+export type KeyboardRow = Array<
+  { text: string; url: string } | { text: string; callback_data: string }
+>;
+
+/**
+ * One row per game: the game itself (opens it in the Mini App) and
+ * "I'm in" (joins right from the chat). Last row opens the app.
+ */
+export function boardKeyboard(opts: {
   lang: BoardLang;
   games: BoardGame[];
   botUsername: string | null;
-}): string {
-  const { lang, games } = opts;
+}): KeyboardRow[] {
+  const { lang } = opts;
   const c = COPY[lang];
-  const lines = [`🏐 <b>${c.title} · ${esc(cityLabel(opts.city, lang))}</b>`];
-  if (!games.length) {
-    lines.push('', c.empty);
-    return lines.join('\n');
-  }
-  let day = '';
-  for (const g of games) {
-    const d = dayLabel(g.startAt, lang);
-    if (d !== day) {
-      day = d;
-      lines.push('', `<b>${esc(d)}</b>`);
+  const rows: KeyboardRow[] = [];
+  if (opts.botUsername) {
+    for (const g of opts.games.slice(0, BOARD_BUTTON_GAMES)) {
+      const venue = g.venueName.length > 18 ? `${g.venueName.slice(0, 17)}…` : g.venueName;
+      const label = `${shortDay(g.startAt, lang)} ${timeLabel(g.startAt, lang)} · ${venue} · ${seats(g, lang)}`;
+      const row: KeyboardRow = [{ text: label, url: gameLink(opts.botUsername, g.id) }];
+      if (g.occupied < g.spotsTotal) {
+        row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
+      }
+      rows.push(row);
     }
-    const name = `${timeLabel(g.startAt, lang)} ${esc(g.venueName)}`;
-    const label = opts.botUsername
-      ? `<a href="${gameLink(opts.botUsername, g.id)}">${name}</a>`
-      : name;
-    const extra = g.isTraining ? ` · ${c.training}` : '';
-    lines.push(`${label} · ${seats(g, lang)}${extra}`);
+    rows.push([{ text: c.open, url: `https://t.me/${opts.botUsername}` }]);
   }
-  return lines.join('\n');
+  return rows;
 }
 
 /* ------------------------------------------------------------------ */
@@ -170,16 +225,22 @@ export function boardText(opts: {
 export const WIDGET_MAX_GAMES = 6;
 const WIDGET_DATA_LIMIT = 1000; // Telegram limit is 1024 bytes
 
+/** Widget request: `j:<gameId>` = join that game. */
+export const WIDGET_JOIN_PREFIX = 'j:';
+
 /**
- * Compact state for the widget: {t: title, g: [[id, day, time, venue, taken, total, training]]}.
+ * Compact state for the widget:
+ * {t: title, g: [[id, day, time, venue, taken, total, training, mine]]}.
+ * `viewerTgId` marks games the viewer is in (private chats only).
  * Drops games from the end until it fits in the 1 KB state limit.
  */
 export function widgetData(opts: {
   city: string;
   lang: BoardLang;
   games: BoardGame[];
+  viewerTgId?: string | null;
 }): string {
-  const { lang } = opts;
+  const { lang, viewerTgId } = opts;
   const rows = opts.games.slice(0, WIDGET_MAX_GAMES).map((g) => [
     g.id,
     dayLabel(g.startAt, lang),
@@ -188,6 +249,7 @@ export function widgetData(opts: {
     g.occupied,
     g.spotsTotal,
     g.isTraining ? 1 : 0,
+    viewerTgId && g.playerTgIds.includes(viewerTgId) ? 1 : 0,
   ]);
   const title = `${COPY[lang].title} · ${cityLabel(opts.city, lang)}`;
   for (let n = rows.length; n >= 0; n--) {
@@ -197,9 +259,13 @@ export function widgetData(opts: {
   return JSON.stringify({ t: title, g: [] });
 }
 
+/** Answers the widget understands after a join request. */
+export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'app' | 'err';
+
 /**
- * Self-contained widget HTML. It has no network access: state arrives
- * in chatData (updated by the bot), a tap opens the game in the Mini App.
+ * Self-contained widget HTML. It has no network access: state arrives in
+ * chatData (updated by the bot). Tapping a game opens it in the Mini App;
+ * "I'm in" asks the bot to join and shows the answer.
  */
 export function widgetHtml(opts: { lang: BoardLang; botUsername: string }): string {
   const c = COPY[opts.lang];
@@ -208,24 +274,42 @@ export function widgetHtml(opts: { lang: BoardLang; botUsername: string }): stri
     e: c.empty,
     f: c.full,
     tr: c.training,
+    j: c.join,
+    m: {
+      ok: c.joined,
+      already: c.already,
+      full: c.noSeats,
+      app: c.needApp,
+      err: c.failed,
+    },
   });
   return `<style>
 body{margin:0;font:14px/1.3 system-ui,sans-serif;color:var(--tg-theme-text-color,#1d1a17);background:var(--tg-theme-bg-color,#fff)}
 .w{padding:10px 12px}
 h3{margin:0 0 6px;font-size:15px}
 .d{margin:8px 0 2px;font-size:12px;color:var(--tg-theme-hint-color,#8a8178)}
-button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 0;border:0;border-top:1px solid rgba(127,127,127,.15);background:none;color:inherit;font:inherit;text-align:left}
+.r{display:flex;align-items:center;gap:8px;border-top:1px solid rgba(127,127,127,.15)}
+button{border:0;background:none;color:inherit;font:inherit;padding:0}
+.o{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:8px 0;text-align:left}
 .t{font-weight:600;min-width:42px}
 .v{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.s{font-size:12px;padding:2px 7px;border-radius:9px;background:rgba(200,80,42,.12);color:#c8502a}
-.x .s{background:rgba(127,127,127,.15);color:var(--tg-theme-hint-color,#8a8178)}
+.s{font-size:12px;color:var(--tg-theme-hint-color,#8a8178)}
+.j{font-size:13px;font-weight:600;padding:5px 11px;border-radius:14px;background:#c8502a;color:#fff}
+.j[disabled]{opacity:.5}
+.y{font-size:13px;font-weight:600;color:#c8502a;padding:5px 4px}
 .x .v,.x .t{opacity:.55}
 .n{color:var(--tg-theme-hint-color,#8a8178)}
+#m{margin-top:6px;font-size:12px;color:var(--tg-theme-hint-color,#8a8178);min-height:15px}
 </style>
-<div class="w"><h3 id="h">VolleyBot</h3><div id="l"></div></div>
+<div class="w"><h3 id="h">VolleyBot</h3><div id="l"></div><div id="m"></div></div>
 <script>
 var W=window.TelegramWidget,L=${L};
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function say(k){document.getElementById('m').textContent=L.m[k]||L.m.err}
+function join(r,b){b.disabled=true;W.request('${WIDGET_JOIN_PREFIX}'+r[0]).then(function(a){
+var k=String(a&&a.result!=null?a.result:a);say(k);
+if(k==='ok'||k==='already'){var y=el('span','y','\\u2713');b.replaceWith(y);if(W.HapticFeedback)W.HapticFeedback.notificationOccurred('success')}else b.disabled=false
+},function(){say('err');b.disabled=false})}
 function draw(){
 var s={t:'VolleyBot',g:[]};try{s=JSON.parse(W.chatData)||s}catch(e){}
 document.getElementById('h').textContent='\\u{1F3D0} '+s.t;
@@ -234,12 +318,15 @@ if(!s.g||!s.g.length){l.appendChild(el('div','n',L.e));return}
 var day='';
 s.g.forEach(function(r){
 if(r[1]!==day){day=r[1];l.appendChild(el('div','d',day))}
-var full=r[4]>=r[5],b=el('button',full?'x':'');
-b.appendChild(el('span','t',r[2]));
-b.appendChild(el('span','v',r[3]+(r[6]?' \\u00b7 '+L.tr:'')));
-b.appendChild(el('span','s',full?L.f:r[4]+'/'+r[5]));
-b.addEventListener('click',function(){W.openTelegramLink('https://t.me/'+L.u+'?startapp=g_'+encodeURIComponent(r[0]))});
-l.appendChild(b)})}
+var full=r[4]>=r[5],row=el('div',full&&!r[7]?'r x':'r'),o=el('button','o');
+o.appendChild(el('span','t',r[2]));
+o.appendChild(el('span','v',r[3]+(r[6]?' \\u00b7 '+L.tr:'')));
+o.appendChild(el('span','s',full?L.f:r[4]+'/'+r[5]));
+o.addEventListener('click',function(){W.openTelegramLink('https://t.me/'+L.u+'?startapp=g_'+encodeURIComponent(r[0]))});
+row.appendChild(o);
+if(r[7])row.appendChild(el('span','y','\\u2713'));
+else if(!full){var b=el('button','j',L.j);b.addEventListener('click',function(){join(r,b)});row.appendChild(b)}
+l.appendChild(row)})}
 if(W){W.onEvent('chatDataChanged',draw);draw();W.ready()}
 </script>`;
 }
