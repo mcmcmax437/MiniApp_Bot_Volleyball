@@ -333,7 +333,10 @@ export class GamesService {
     const where: any = {};
 
     if (opts.from || opts.to) {
-      where.status = opts.status ? opts.status : { in: ['OPEN', 'FULL'] };
+      // A host's own history (Profile count, saved venues) must include
+      // played games too; listing only OPEN/FULL showed "0 games hosted".
+      const defaultStatuses = opts.hostId ? ['OPEN', 'FULL', 'FINISHED'] : ['OPEN', 'FULL'];
+      where.status = opts.status ? opts.status : { in: defaultStatuses };
       where.startAt = {};
       if (opts.from) where.startAt.gte = new Date(opts.from);
       if (opts.to) where.startAt.lte = new Date(opts.to);
