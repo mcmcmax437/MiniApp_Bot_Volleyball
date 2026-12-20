@@ -41,7 +41,7 @@ const CB_PREFIX = 'bc:';
 /**
  * Live list of upcoming games in a Telegram chat.
  *
- * Group: add the bot, an admin picks the city, the bot posts a board and
+ * Group: add the bot, a member picks the city (later changes: admins only), the bot posts a board and
  * pins it, then keeps it up to date. `/widget` sends the same list as a
  * Telegram widget (Bot API 10.4). Telegram allows widgets in private chats
  * now and in groups on the test server only (BOT_TEST_ENV=1).
@@ -137,13 +137,19 @@ export class ChatBoardService implements OnModuleDestroy {
         return;
       }
       const lang = boardLang(ctx.from.language_code);
-      if (chat.type !== 'private' && !(await this.isAdmin(bot, chat.id, ctx.from.id))) {
+      const existing = await this.find(chat.id);
+      // First pick: any member. Changing a city already set: admins only.
+      if (
+        existing &&
+        existing.city !== city &&
+        chat.type !== 'private' &&
+        !(await this.isAdmin(bot, chat.id, ctx.from.id))
+      ) {
         await ctx.answerCallbackQuery({ text: boardCopy(lang).adminsOnly, show_alert: true });
         return;
       }
       await ctx.answerCallbackQuery();
 
-      const existing = await this.find(chat.id);
       const board = await this.prisma.chatBoard.upsert({
         where: { chatId: BigInt(chat.id) },
         create: { chatId: BigInt(chat.id), chatType: chat.type, city, lang },
