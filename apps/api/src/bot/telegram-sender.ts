@@ -77,7 +77,16 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
       .catch((err) => this.logger.warn(`getMe failed: ${(err as Error).message}`));
 
     this.bot
-      .start()
+      .start({
+        // widget_query is not in grammY's types yet; listing updates
+        // explicitly is the only way to receive it.
+        allowed_updates: [
+          'message',
+          'callback_query',
+          'my_chat_member',
+          'widget_query',
+        ] as unknown as ReadonlyArray<'message'>,
+      })
       .catch((err) => this.logger.error(`bot.start failed: ${err?.message ?? err}`));
   }
 

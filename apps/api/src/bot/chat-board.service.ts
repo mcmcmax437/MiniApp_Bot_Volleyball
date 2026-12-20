@@ -1,17 +1,25 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Bot, Context, InlineKeyboard } from 'grammy';
 import type { ChatBoard } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandCityFilter } from '../shared/city';
 import { TelegramSender } from './telegram-sender';
+import { GamesService } from '../games/games.service';
+
+type WidgetQuery = { id: string; from: { id: number }; data?: string };
 import {
   BOARD_CITIES,
   boardCopy,
   boardLang,
+  boardKeyboard,
   boardText,
   cityLabel,
+  JOIN_CB_PREFIX,
+  WIDGET_JOIN_PREFIX,
+  type WidgetJoinAnswer,
   widgetData,
   widgetHtml,
   type BoardGame,
@@ -58,6 +66,7 @@ export class ChatBoardService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly sender: TelegramSender,
     private readonly config: ConfigService,
+    private readonly moduleRef: ModuleRef,
   ) {
     this.sender.onSetup((bot) => this.register(bot));
     // Every write that can move a game or a seat refreshes the boards, from
@@ -93,6 +102,36 @@ export class ChatBoardService implements OnModuleDestroy {
   /* ------------------------------ handlers ------------------------------ */
 
   private register(bot: Bot<Context>) {
+    // "I'm in" under a game on a group board.
+    bot.callbackQuery(new RegExp(`^${JOIN_CB_PREFIX}(.+)$`), async (ctx) => {
+      const lang = boardLang(ctx.from.language_code);
+      const c = boardCopy(lang);
+      const answer = await this.joinFromChat(ctx.from.id, ctx.match[1]);
+      const text =
+        answer === 'ok' ? c.joined
+        : answer === 'already' ? c.already
+        : answer === 'full' ? c.noSeats
+        : answer === 'app' ? c.needApp
+        : c.failed;
+      await ctx
+        .answerCallbackQuery({ text, show_alert: answer === 'app' || answer === 'err' })
+        .catch(() => undefined);
+    });
+
+    // Taps inside a widget (Bot API 10.4). grammY has no type for it yet.
+    bot.use(async (ctx, next) => {
+      const q = (ctx.update as { widget_query?: WidgetQuery }).widget_query;
+      if (!q) return next();
+      let answer: WidgetJoinAnswer = 'err';
+      if (q.data?.startsWith(WIDGET_JOIN_PREFIX)) {
+        answer = await this.joinFromChat(q.from.id, q.data.slice(WIDGET_JOIN_PREFIX.length));
+      }
+      const raw = bot.api.raw as unknown as Record<string, (p: object) => Promise<unknown>>;
+      await raw
+        .answerWidgetQuery({ widget_query_id: q.id, data: answer })
+        .catch((err) => this.logger.warn(`answerWidgetQuery failed: ${(err as Error).message}`));
+    });
+
     bot.on('my_chat_member', async (ctx) => {
       const chat = ctx.chat;
       const status = ctx.myChatMember.new_chat_member.status;
@@ -214,11 +253,11 @@ export class ChatBoardService implements OnModuleDestroy {
     try {
       const sent = await bot.api.sendMessage(
         chatId,
-        boardText({ city: board.city, lang, games, botUsername: this.sender.getUsername() }),
+        boardText({ city: board.city, lang, games }),
         {
           parse_mode: 'HTML',
           link_preview_options: { is_disabled: true },
-          reply_markup: this.openButton(lang),
+          reply_markup: this.boardMarkup(lang, games),
         },
       );
       if (board.messageId) {
@@ -249,7 +288,13 @@ export class ChatBoardService implements OnModuleDestroy {
       const sent = await raw.sendWidget({
         chat_id: chatId,
         html: widgetHtml({ lang, botUsername: username }),
-        chat_data: widgetData({ city: board.city, lang, games }),
+        chat_data: widgetData({
+          city: board.city,
+          lang,
+          games,
+          viewerTgId: board.chatType === 'private' ? String(board.chatId) : null,
+        }),
+        allow_queries: true,
         caption: `${title}\nhttps://t.me/${username}`,
         reply_markup: this.openButton(lang),
       });
@@ -270,6 +315,12 @@ export class ChatBoardService implements OnModuleDestroy {
 
   private openButton(lang: BoardLang): InlineKeyboard | undefined {
     return this.sender.openAppButton(boardCopy(lang).open);
+  }
+
+  private boardMarkup(lang: BoardLang, games: BoardGame[]) {
+    return {
+      inline_keyboard: boardKeyboard({ lang, games, botUsername: this.sender.getUsername() }),
+    };
   }
 
   /* ------------------------------ refreshing ----------------------------- */
@@ -297,19 +348,21 @@ export class ChatBoardService implements OnModuleDestroy {
   private async renderBoard(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
     if (!b.messageId) return;
     const lang = b.lang as BoardLang;
-    const text = boardText({ city: b.city, lang, games, botUsername: this.sender.getUsername() });
+    const text = boardText({ city: b.city, lang, games });
+    const markup = this.boardMarkup(lang, games);
+    const sig = text + JSON.stringify(markup);
     const key = `${b.chatId}:b`;
-    if (this.lastSent.get(key) === text) return;
+    if (this.lastSent.get(key) === sig) return;
     try {
       await bot.api.editMessageText(Number(b.chatId), b.messageId, text, {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
-        reply_markup: this.openButton(lang),
+        reply_markup: markup,
       });
-      this.lastSent.set(key, text);
+      this.lastSent.set(key, sig);
     } catch (err) {
       const m = (err as Error).message;
-      if (m.includes('not modified')) this.lastSent.set(key, text);
+      if (m.includes('not modified')) this.lastSent.set(key, sig);
       else if (m.includes('message to edit not found')) {
         await this.prisma.chatBoard.update({ where: { chatId: b.chatId }, data: { messageId: null } });
       } else this.logger.warn(`board edit ${b.chatId} failed: ${m}`);
@@ -318,7 +371,12 @@ export class ChatBoardService implements OnModuleDestroy {
 
   private async renderWidget(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
     if (!b.widgetMessageId) return;
-    const data = widgetData({ city: b.city, lang: b.lang as BoardLang, games });
+    const data = widgetData({
+      city: b.city,
+      lang: b.lang as BoardLang,
+      games,
+      viewerTgId: b.chatType === 'private' ? String(b.chatId) : null,
+    });
     const key = `${b.chatId}:w`;
     if (this.lastSent.get(key) === data) return;
     try {
@@ -335,6 +393,33 @@ export class ChatBoardService implements OnModuleDestroy {
       else if (m.includes('not found')) {
         await this.prisma.chatBoard.update({ where: { chatId: b.chatId }, data: { widgetMessageId: null } });
       } else this.logger.warn(`widget edit ${b.chatId} failed: ${m}`);
+    }
+  }
+
+  /**
+   * Join a game for a Telegram user, straight from a chat button or widget.
+   * Same rules as the app (GamesService.join), plus the ban check that the
+   * HTTP route does with NotBannedGuard.
+   */
+  async joinFromChat(telegramId: number, gameId: string): Promise<WidgetJoinAnswer> {
+    const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(telegramId) } });
+    if (!user) return 'app';
+    if (user.isBanned) return 'err';
+    const game = await this.prisma.game.findUnique({
+      where: { id: gameId },
+      select: { isClosed: true, participants: { where: { userId: user.id }, select: { userId: true } } },
+    });
+    if (!game || game.isClosed) return 'err';
+    if (game.participants.length) return 'already';
+    try {
+      const games = this.moduleRef.get(GamesService, { strict: false });
+      await games.join(user, gameId);
+      return 'ok';
+    } catch (err) {
+      const m = (err as Error).message ?? '';
+      if (/full/i.test(m)) return 'full';
+      this.logger.log(`joinFromChat(${telegramId}, ${gameId}): ${m}`);
+      return 'err';
     }
   }
 
@@ -358,6 +443,7 @@ export class ChatBoardService implements OnModuleDestroy {
         isTraining: true,
         venue: { select: { name: true } },
         _count: { select: { participants: true, reservations: true } },
+        participants: { select: { user: { select: { telegramId: true } } } },
       },
     });
     return games.map((g) => ({
@@ -367,6 +453,7 @@ export class ChatBoardService implements OnModuleDestroy {
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,
+      playerTgIds: g.participants.map((p) => p.user.telegramId.toString()),
     }));
   }
 }
