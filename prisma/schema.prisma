@@ -210,6 +210,9 @@ model Game {
   // Defaults to OUTDOOR for back-compat with games created before this column
   // existed.
   playType       PlayType @default(OUTDOOR)
+  /// Training with a coach. The host is the coach: not counted as a player,
+  /// and only the coach rates players' level afterwards.
+  isTraining     Boolean  @default(false)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
 

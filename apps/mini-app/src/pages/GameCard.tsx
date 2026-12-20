@@ -131,6 +131,7 @@ export function GameCard({ game }: GameCardProps) {
 
         <div className="gameCard-row gameCard-meta">
           <span className="gameCard-tags">
+            {game.isTraining && <span className="gameCard-training">{t('game.training')}</span>}
             <span>{t(`game.playType.${game.playType.toLowerCase()}`)}</span>
             <SkillBadge level={game.skillLevel} size="sm" />
             {game.isClosed && (

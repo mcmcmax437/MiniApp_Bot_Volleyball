@@ -50,6 +50,8 @@ interface PlayerRowProps {
   showWheelchairBadge?: boolean;
   role?: UserRole | null;
   isHost: boolean;
+  /** Tag on the host row; "Coach" for trainings. */
+  hostTag?: string;
   isYou: boolean;
   roleLabel: string;
   /** Roster redacted for outsiders — show Incognito, no profile/menu. */
@@ -78,6 +80,7 @@ function PlayerRow({
   showWheelchairBadge,
   role,
   isHost,
+  hostTag,
   isYou,
   roleLabel,
   identityHidden,
@@ -152,7 +155,7 @@ function PlayerRow({
           <span className="detailPlayer-sub">
             {isHost && (
               <span className="detailPlayer-tag detailPlayer-tag-host">
-                {t('gameDetail.tagHost')}
+                {hostTag ?? t('gameDetail.tagHost')}
               </span>
             )}
             {showRoleLabel && <span>{roleLabel}</span>}
@@ -406,8 +409,11 @@ export function GameDetailPage() {
     const g = gameQ.data;
     if (!g || !meQ.data) return;
     if (!gameReadyForEval(g)) return;
-    const joined = g.participants.some((p) => p.userId === meQ.data!.id);
-    if (!joined) return;
+    // Regular games: every player rates. Trainings: only the coach (host).
+    const canRate = g.isTraining
+      ? g.host.id === meQ.data!.id
+      : g.participants.some((p) => p.userId === meQ.data!.id);
+    if (!canRate) return;
     if (isEvalDone(g.id)) return;
     if (g.participants.length < 2) return;
     setShowEvaluate(true);
@@ -434,7 +440,7 @@ export function GameDetailPage() {
         : t('game.shareFree'),
     ].filter(Boolean).join(' · ');
     return buildGameShareText({
-      title: t('game.shareTitle', { type: t(`game.playType.${g.playType.toLowerCase()}`) }),
+      title: t(g.isTraining ? 'game.shareTitleTraining' : 'game.shareTitle', { type: t(`game.playType.${g.playType.toLowerCase()}`) }),
       when: `${formatGameDateOnly(g.startAt, { locale: lang })} · ${formatGameTimeOnly(g.startAt, { locale: lang })}–${formatGameTimeOnly(g.endAt, { locale: lang })}`,
       venueName: g.venue.name,
       address: g.venue.address,
@@ -633,8 +639,9 @@ export function GameDetailPage() {
               showWheelchairBadge={g.host.showWheelchairBadge}
               role={g.host.role}
               isHost
+              hostTag={g.isTraining ? t('game.coach') : undefined}
               isYou={myId === g.host.id}
-              roleLabel={t('gameDetail.roleOrganizer')}
+              roleLabel={g.isTraining ? t('game.coach') : t('gameDetail.roleOrganizer')}
               onOpenProfile={() =>
                 navigate(myId === g.host.id ? '/profile' : `/users/${g.host.id}`)
               }
@@ -892,6 +899,7 @@ export function GameDetailPage() {
           )}
           <div className="detailInfo-tags">
             <SkillBadge level={g.skillLevel} size="sm" />
+            {g.isTraining && <span className="tag">{t('game.training')}</span>}
             <span className="tag info">
               <Icon name={g.playType === 'INDOOR' ? 'building-01' : g.playType === 'BEACH' ? 'tennis-ball' : 'globe'} size={10} className="icon-inline" style={{ marginRight: 4 }} />
               {t(`game.playType.${g.playType.toLowerCase()}`)}

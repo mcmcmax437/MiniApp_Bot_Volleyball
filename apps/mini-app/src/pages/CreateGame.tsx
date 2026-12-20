@@ -157,6 +157,7 @@ export function CreateGamePage() {
   // live in `notes` only — so no client-side state is needed here.
   const [isClosed, setIsClosed] = useState(false);
   const [hidePlayersFromOutsiders, setHidePlayersFromOutsiders] = useState(false);
+  const [isTraining, setIsTraining] = useState(false);
   const [playType, setPlayType] = useState<PlayType>('OUTDOOR');
   const [cover, setCover] = useState<CoverChoice>({ kind: 'none' });
   const [coverError, setCoverError] = useState<string | null>(null);
@@ -221,6 +222,7 @@ export function CreateGamePage() {
         isPaid,
         isClosed,
         hidePlayersFromOutsiders,
+        isTraining,
         coverImageUrl: undefined,
         playType,
       });
@@ -470,6 +472,16 @@ export function CreateGamePage() {
           <span className="formSection-num">3</span>
           {t('create.section.who')}
         </h2>
+
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={isTraining}
+            onChange={(e) => setIsTraining(e.target.checked)}
+          />
+          <span className="toggle-track" />
+          <span className="toggle-label">{t('create.field.training')}</span>
+        </label>
 
         <div className="field">
           <label className="field-label">
