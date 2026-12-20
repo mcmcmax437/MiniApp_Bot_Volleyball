@@ -657,3 +657,204 @@ a.profileHero-username:active {
   gap: 8px;
   margin: 16px 0;
 }
+
+/* ============================================================
+   Parket profile: head card, one grouped menu, settings card.
+   ============================================================ */
+.profilePage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.profileHead {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.profileHead-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.profileHead-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.profileHead-name {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profileHead-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
+.profileHead-role {
+  padding: 2px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.profileHead-skill {
+  margin-top: 4px;
+}
+
+.profileHead-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.profileHead-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profileHead-stats strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.profileHead-stats span {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+/* Grouped menu */
+.profileGroup {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.profileRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 16px;
+  color: var(--text-primary);
+  text-decoration: none;
+  font-size: 15px;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.profileRow + .profileRow {
+  border-top: 1px solid var(--border);
+}
+
+.profileRow:hover {
+  background: var(--surface-hover);
+}
+
+.profileRow-icon {
+  display: inline-flex;
+  width: 20px;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
+.profileRow-label {
+  flex: 1;
+}
+
+.profileRow-value {
+  font-size: 14px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.profileRow-chevron {
+  color: var(--text-muted);
+}
+
+/* Settings */
+.profileSectionHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 8px 4px 0;
+}
+
+.profileSectionHead h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.profileSectionHead-action {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--brand-300);
+  cursor: pointer;
+}
+
+.profileSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.profileSetting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profileSettings .profileSummary {
+  padding: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  border-radius: 0;
+}
+
+/* Sign out: quiet, at the end */
+.profileLogout {
+  align-self: center;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.profileLogout:hover {
+  background: none;
+  color: var(--danger);
+  text-decoration: underline;
+}

@@ -25,6 +25,14 @@ import { CitySwitch } from '../components/CitySwitch';
 import { cityFilterFor } from '../lib/cities';
 import './CreateGame.css';
 
+/** "25 zł" / "€25": per-player share as players read it. */
+function formatCreatePrice(amount: string, currency: Currency): string {
+  const n = Number(amount) || 0;
+  const v = Number.isInteger(n) ? String(n) : n.toFixed(2);
+  const sym = CURRENCY_SYMBOLS[currency] ?? currency;
+  return currency === 'PLN' || currency === 'UAH' ? `${v} ${sym}` : `${sym}${v}`;
+}
+
 const SKILL_ICONS: Record<SkillLevel, IconName> = {
   LEVEL_1: 'tennis-ball',
   LEVEL_2: 'play',
@@ -281,14 +289,9 @@ export function CreateGamePage() {
         if (canSubmit) createMut.mutate();
       }}
     >
-      <header className="createHeader">
-        <div className="createHeader-icon">
-          <Icon name="plus-sign" size={20} />
-        </div>
-        <div>
-          <h1 className="createHeader-title">{t('create.title')}</h1>
-          <p className="createHeader-sub">{t('create.subtitle')}</p>
-        </div>
+      <header className="createTitle">
+        <h1>{t('create.title')}</h1>
+        <p>{t('create.subtitle')}</p>
       </header>
 
       {/* Where */}
@@ -438,31 +441,26 @@ export function CreateGamePage() {
               onChange={(e) => setStartAt(e.target.value)}
             />
           </div>
-          <div className="field field-duration">
-            <label className="field-label" htmlFor="duration">
+          <div className="field">
+            <span className="field-label">
               <Icon name="clock-01" size={12} className="icon-inline" />
               {t('create.field.duration')}
-            </label>
-            <input
-              id="duration"
-              type="number"
-              min={1}
-              max={6}
-              value={durationHours === '' ? '' : durationHours}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (v === '') {
-                  setDurationHours('');
-                  return;
-                }
-                const n = Number(v);
-                if (!Number.isNaN(n)) setDurationHours(Math.min(6, Math.max(1, n)));
-              }}
-              onBlur={(e) => {
-                const n = Number(e.target.value);
-                if (!Number.isFinite(n) || n < 1) setDurationHours(1);
-              }}
-            />
+            </span>
+            <div className="durationChips" role="radiogroup" aria-label={t('create.field.duration')}>
+              {[1, 2, 3, 4, 5, 6].map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  role="radio"
+                  aria-checked={durationHours === h}
+                  className={`durationChip${durationHours === h ? ' isActive' : ''}`}
+                  onClick={() => setDurationHours(h)}
+                  data-analytics-label={`create-duration-${h}`}
+                >
+                  {h}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -567,31 +565,11 @@ export function CreateGamePage() {
         </h2>
 
         <div className="field">
-          <label className="field-label" htmlFor="currency">
-            <Icon name="dollar-01" size={12} className="icon-inline" />
-            {t('create.field.currency')}
-          </label>
-          <select
-            id="currency"
-            className="costInput-currency"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as Currency)}
-            style={{ width: '100%' }}
-          >
-            {SUPPORTED_CURRENCIES.map((c) => (
-              <option key={c} value={c}>
-                {CURRENCY_SYMBOLS[c]} {c}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
           <label className="field-label" htmlFor="cost">
             <Icon name="dollar-01" size={12} className="icon-inline" />
             {t('create.field.totalCost')}
           </label>
-          <div className="costInput-row">
+          <div className="costField">
             <input
               id="cost"
               type="text"
@@ -606,9 +584,18 @@ export function CreateGamePage() {
               }}
               placeholder={suggestedCostDecimal}
             />
-            <span className="costInput-currency" style={{ minWidth: 48 }}>
-              {CURRENCY_SYMBOLS[currency]}
-            </span>
+            <select
+              id="currency"
+              aria-label={t('create.field.currency')}
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as Currency)}
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="field-hint">
             {costTouched
@@ -619,7 +606,28 @@ export function CreateGamePage() {
           </div>
         </div>
 
-        <label className="toggle" style={{ marginTop: 8 }}>
+        <div className="costSummary" aria-live="polite">
+          {isPaid ? (
+            <>
+              <span className="costSummary-label">
+                {t('payments.perPlayer')}
+                {!unlimitedSpots && <> · {t('create.splitBetween', { n: spotsTotal })}</>}
+              </span>
+              <strong>{formatCreatePrice(perPlayer, currency)}</strong>
+            </>
+          ) : (
+            <span className="costSummary-label">{t('create.freeShort')}</span>
+          )}
+        </div>
+      </section>
+
+      {/* Access */}
+      <section className="formSection">
+        <h2 className="formSection-title">
+          <span className="formSection-num">5</span>
+          {t('create.section.access')}
+        </h2>
+        <label className="toggle">
           <input
             type="checkbox"
             checked={isClosed}
@@ -629,7 +637,7 @@ export function CreateGamePage() {
           <span className="toggle-label">{t('create.field.closed')}</span>
         </label>
 
-        <label className="toggle" style={{ marginTop: 8 }}>
+        <label className="toggle">
           <input
             type="checkbox"
             checked={hidePlayersFromOutsiders}
@@ -640,57 +648,46 @@ export function CreateGamePage() {
         </label>
         <p className="field-hint">{t('game.hidePlayersHint')}</p>
 
-        <div
-          className={`paidBadge ${isPaid ? 'paidBadge-paid' : 'paidBadge-free'}`}
-          aria-live="polite"
-        >
-          <Icon name={isPaid ? 'credit-card' : 'gift'} size={14} />
-          <span>
-            {isPaid
-              ? t('create.paidStatus.on')
-              : t('create.paidStatus.off')}
-          </span>
-        </div>
-
-        <div className="costSummary">
-          <div className="costRow">
-            <span className="costSummary-label">{t('payments.perPlayer')}</span>
-            <strong>
-              {CURRENCY_SYMBOLS[currency]}
-              {perPlayer}
-            </strong>
-          </div>
-          {!unlimitedSpots && (
-            <div className="costRow">
-              <span className="costSummary-label">{t('create.splitBetween', { n: spotsTotal })}</span>
-            </div>
-          )}
-        </div>
       </section>
 
       <section className="formSection">
         <h2 className="formSection-title">
-          <span className="formSection-num">5</span>
+          <span className="formSection-num">6</span>
           {t('create.section.covers')}
         </h2>
-        <p className="field-hint" style={{ marginTop: 0 }}>
-          {t('game.coversHint')}
-        </p>
-        <div className="createCovers createCovers-single">
-          <button
-            type="button"
-            className="createCovers-slot"
-            onClick={() => coverRef.current?.click()}
-          >
-            {coverPreview ? (
-              <img src={coverPreview} alt="" />
-            ) : (
-              <span>
-                <Icon name="plus-sign" size={18} />
+        <div className="coverRow">
+          <img
+            className="coverRow-thumb"
+            src={coverPreview ?? coverForPlayType(playType)}
+            alt=""
+          />
+          <div className="coverRow-body">
+            <span className="coverRow-hint">
+              {coverPreview
+                ? usingSavedCover
+                  ? t('game.coversReuseHint')
+                  : t('game.coversHint')
+                : t('create.field.coverPreviewHint')}
+            </span>
+            <div className="coverRow-actions">
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => coverRef.current?.click()}
+              >
                 {t('game.coversAdd')}
-              </span>
-            )}
-          </button>
+              </button>
+              {coverPreview && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => setCover({ kind: 'none' })}
+                >
+                  {t('game.coversClear')}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
         <input
           ref={coverRef}
@@ -702,33 +699,12 @@ export function CreateGamePage() {
             e.target.value = '';
           }}
         />
-        {usingSavedCover && (
-          <p className="field-hint createCovers-reuseHint">
-            {t('game.coversReuseHint')}
-          </p>
-        )}
-        {coverPreview && (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            style={{ marginTop: 8, alignSelf: 'flex-start' }}
-            onClick={() => setCover({ kind: 'none' })}
-          >
-            {t('game.coversClear')}
-          </button>
-        )}
-        {!coverPreview && (
-          <div className="createCovers-fallback">
-            <img src={coverForPlayType(playType)} alt="" />
-            <span>{t('create.field.coverPreviewHint')}</span>
-          </div>
-        )}
         {coverError && <div className="error">{coverError}</div>}
       </section>
 
       <section className="formSection">
         <h2 className="formSection-title">
-          <span className="formSection-num">6</span>
+          <span className="formSection-num">7</span>
           {t('create.section.notes')}
         </h2>
         <div className="field">
@@ -741,7 +717,7 @@ export function CreateGamePage() {
             rows={3}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="e.g. Bring a light/dark shirt for teams"
+            placeholder={t('create.notesPlaceholder')}
           />
         </div>
       </section>
@@ -753,10 +729,11 @@ export function CreateGamePage() {
         </div>
       )}
 
-      <button type="submit" className="btn" disabled={!canSubmit}>
-        <Icon name="plus-sign" size={18} />
-        {createMut.isLoading ? t('create.cta.creating') : t('create.cta')}
-      </button>
+      <div className="createSubmit">
+        <button type="submit" className="btn btn-block" disabled={!canSubmit}>
+          {createMut.isLoading ? t('create.cta.creating') : t('create.cta')}
+        </button>
+      </div>
     </form>
   );
 }
