@@ -21,6 +21,8 @@ import {
 } from '../lib/datetime';
 import { coverForPlayType } from '../lib/play-type';
 import { readImageAsDataUrl } from '../lib/read-image-file';
+import { CitySwitch } from '../components/CitySwitch';
+import { cityFilterFor } from '../lib/cities';
 import './CreateGame.css';
 
 const SKILL_ICONS: Record<SkillLevel, IconName> = {
@@ -52,7 +54,7 @@ export function CreateGamePage() {
 
   const meQ = useQuery(['me'], () => api.me());
   const cityQ = useQuery(['default-city'], () => api.defaultCity());
-  const filterCity = meQ.data?.city || cityQ.data?.city || undefined;
+  const filterCity = cityFilterFor(meQ.data?.city) ?? (meQ.data?.city || cityQ.data?.city || undefined);
 
   // Keep create-form wall clock in sync with bot / APP_TIMEZONE.
   useEffect(() => {
@@ -295,6 +297,10 @@ export function CreateGamePage() {
           <span className="formSection-num">1</span>
           {t('create.section.where')}
         </h2>
+        <div className="field">
+          <span className="field-label">{t('city.label')}</span>
+          <CitySwitch />
+        </div>
         <div className="field">
           <label className="field-label" htmlFor="venue">
             <Icon name="building-01" size={12} className="icon-inline" />

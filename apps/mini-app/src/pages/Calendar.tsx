@@ -13,6 +13,7 @@ import {
   wallClockToUtcIso,
 } from '../lib/datetime';
 import { FILTER_GAMES_BY_CITY } from '../lib/city-filter';
+import { cityFilterFor } from '../lib/cities';
 
 const SKILL_ICONS: Record<SkillLevel, IconName> = {
   LEVEL_1: 'tennis-ball',
@@ -46,7 +47,7 @@ export function CalendarPage() {
 
   const meQ = useQuery(['me'], () => api.me());
   const cityQ = useQuery(['default-city'], () => api.defaultCity());
-  const filterCity = meQ.data?.city || cityQ.data?.city || undefined;
+  const filterCity = cityFilterFor(meQ.data?.city);
 
   useEffect(() => {
     if (cityQ.data?.timeZone) setAppTimeZone(cityQ.data.timeZone);
@@ -78,9 +79,7 @@ export function CalendarPage() {
         includeClosed: true,
       }),
     {
-      enabled: FILTER_GAMES_BY_CITY
-        ? !!filterCity
-        : !!meQ.data || cityQ.isFetched,
+      enabled: !!meQ.data || cityQ.isFetched,
     },
   );
 

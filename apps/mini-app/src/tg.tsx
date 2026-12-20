@@ -52,6 +52,9 @@ interface TelegramWebApp {
     notificationOccurred: (type: 'error' | 'success' | 'warning') => void;
     selectionChanged: () => void;
   };
+  setHeaderColor?: (color: string) => void;
+  setBackgroundColor?: (color: string) => void;
+  setBottomBarColor?: (color: string) => void;
   /** Ask Telegram to let the bot send this user private messages. */
   requestWriteAccess?: (callback: (granted: boolean) => void) => void;
 }
@@ -130,6 +133,10 @@ export function TelegramProvider({ children }: { children: React.ReactNode }) {
       setWebApp(tg);
       tg.ready();
       tg.expand();
+      // Light "Parket" theme: match Telegram's header and page background.
+      tg.setHeaderColor?.('#f5f4f0');
+      tg.setBackgroundColor?.('#f5f4f0');
+      tg.setBottomBarColor?.('#ffffff');
 
       const KEYBOARD_THRESHOLD = 200;
       const updateKeyboard = () => {

@@ -6,6 +6,7 @@ import { useTelegram } from "../tg";
 import { useI18n } from "../i18n";
 import { Photo } from "../Photo";
 import { Icon, IconName } from "../Icon";
+import { CitySwitch } from "../components/CitySwitch";
 import "./Welcome.css";
 
 const STEPS_ONBOARD: readonly Step[] = ["intro", "skill", "done"];
@@ -163,6 +164,11 @@ export function WelcomePage({ mode = "onboard", initialLevel = null }: WelcomePa
                 <div className="welcome-featureDesc">{t('welcome.feature.organize.desc')}</div>
               </div>
             </div>
+          </div>
+
+          <div className="welcome-city">
+            <span className="field-label">{t('city.pick')}</span>
+            <CitySwitch />
           </div>
 
           <button className="btn welcome-cta" onClick={() => setStep("skill")}>

@@ -5,77 +5,85 @@
    ============================================================ */
 
 :root {
-  /* === Background scale (deepest → most elevated) === */
-  --bg-0: #0e0e0e;
-  --bg-1: #121212;
-  --bg-2: #161616;
-  --bg-3: #1c1c1c;
+  /* ============================================================
+     "Parket" — light court theme. Warm off-white ground, white
+     surfaces, ink text, one court-orange accent. Depth comes from
+     hairlines and a soft neutral shadow, never from glow.
+     ============================================================ */
+
+  /* === Background scale === */
+  --bg-0: #f5f4f0;
+  --bg-1: #ffffff;
+  --bg-2: #efeee9;
+  --bg-3: #e8e6e0;
+  --bg-elevated: #ffffff;
+  --bg-deep: #efeee9;
 
   /* === Surface (cards) === */
-  --surface-1: #161616;
-  --surface-2: #1c1c1c;
-  --surface-3: #242424;
-  --surface-hover: #222222;
+  --surface-1: #ffffff;
+  --surface-2: #f3f2ee;
+  --surface-3: #e9e7e1;
+  --surface-hover: #f7f6f2;
 
-  /* === Borders === */
-  --border-subtle: rgba(255, 255, 255, 0.05);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  /* === Borders (ink at low alpha) === */
+  --border-subtle: rgba(28, 27, 25, 0.06);
+  --border: rgba(28, 27, 25, 0.1);
+  --border-strong: rgba(28, 27, 25, 0.18);
 
   /* === Text === */
-  --text-primary: #f5f5f5;
-  --text-secondary: #b3b3b3;
-  --text-tertiary: #7a7a7a;
-  --text-muted: #5c5c5c;
-  --text-inverse: #0e0e0e;
+  --text-primary: #1c1b19;
+  --text-secondary: #4f4d48;
+  --text-tertiary: #6b6a65;
+  --text-muted: #8a8883;
+  --text-inverse: #ffffff;
 
-  /* === Brand remapped to cool white (mono UI). Legacy --brand-* kept. === */
-  --brand-50: #fafafa;
-  --brand-100: #f0f0f0;
-  --brand-200: #e5e5e5;
-  --brand-300: #e8e8e8;
-  --brand-400: #f5f5f5;
-  --brand: #ffffff;
-  --brand-600: #d4d4d4;
-  --brand-700: #a3a3a3;
-  --brand-soft: rgba(255, 255, 255, 0.08);
+  /* === Accent: court orange. Legacy --brand-* names kept. === */
+  --brand-50: #fbf1ec;
+  --brand-100: #f6e0d6;
+  --brand-200: #b8471f;
+  --brand-300: #b8471f;
+  --brand-400: #c8502a;
+  --brand: #c8502a;
+  --brand-600: #a8411c;
+  --brand-700: #8f3615;
+  --brand-soft: rgba(200, 80, 42, 0.1);
   --brand-glow: transparent;
   --brand-soft-glow: transparent;
 
-  /* Gradients → flat (kills leftover yellow CTAs without hunting every file) */
-  --gradient-brand: #ffffff;
-  --gradient-brand-subtle: rgba(255, 255, 255, 0.04);
-  --gradient-cool: #2a2a2a;
-  --gradient-success: #5a9a7a;
+  --gradient-brand: #c8502a;
+  --gradient-brand-subtle: rgba(200, 80, 42, 0.06);
+  --gradient-cool: #e9e7e1;
+  --gradient-success: #2f7d57;
+  --gradient-danger: #c0392b;
   --gradient-bg-orb: none;
 
-  /* === Semantic (muted) === */
-  --success: #5a9a7a;
-  --success-soft: rgba(90, 154, 122, 0.15);
-  --warning: #9a7b4a;
-  --warning-soft: rgba(154, 123, 74, 0.15);
-  --danger: #c45c5c;
-  --danger-soft: rgba(196, 92, 92, 0.15);
-  --info: #7a8a9a;
-  --info-soft: rgba(122, 138, 154, 0.15);
+  /* === Semantic === */
+  --success: #2f7d57;
+  --success-soft: rgba(47, 125, 87, 0.1);
+  --warning: #9a5f0f;
+  --warning-soft: rgba(168, 106, 18, 0.1);
+  --danger: #c0392b;
+  --danger-soft: rgba(192, 57, 43, 0.08);
+  --info: #3d6a99;
+  --info-soft: rgba(61, 106, 153, 0.1);
 
-  /* === Radii: tight controls, medium cards === */
+  /* === Radii === */
   --radius-xs: 6px;
   --radius-sm: 8px;
-  --radius-md: 8px;
-  --radius-lg: 14px;
-  --radius-xl: 14px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
-  /* === Shadows (soft elevation, no glow) === */
-  --shadow-sm: none;
-  --shadow-md: none; /* dark theme: depth comes from surface steps + hairlines */
-  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.4);
+  /* === Shadows (neutral, small) === */
+  --shadow-sm: 0 1px 2px rgba(28, 27, 25, 0.06);
+  --shadow-md: 0 1px 2px rgba(28, 27, 25, 0.04), 0 4px 12px rgba(28, 27, 25, 0.04);
+  --shadow-lg: 0 12px 32px rgba(28, 27, 25, 0.14);
   --shadow-glow: none;
   --shadow-glow-strong: none;
-  --shadow-inner: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-inner: none;
 
-  /* === Motion (quiet craft) === */
+  /* === Motion === */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
@@ -84,13 +92,13 @@
   --dur-base: 220ms;
   --dur-slow: 320ms;
 
-  /* === Typography === */
-  --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+  /* === Typography: Manrope for headings and figures, Inter for UI === */
+  --font-display: "Manrope", "Inter", -apple-system, system-ui, sans-serif;
   --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "Manrope", "Inter", system-ui, sans-serif;
 
   font-family: var(--font-body);
-  color-scheme: dark;
+  color-scheme: light;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -120,7 +128,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-  letter-spacing: -0.005em;
   overscroll-behavior-y: none;
   /* Prefer taps over double-tap zoom in the Mini App shell */
   touch-action: manipulation;
@@ -128,7 +135,7 @@ body {
 
 h1, h2, h3, h4, h5 {
   font-family: var(--font-display);
-  font-weight: 500;
+  font-weight: 600;
   letter-spacing: -0.02em;
   margin: 0;
   color: var(--text-primary);
@@ -138,7 +145,7 @@ p { margin: 0; }
 button { font-family: inherit; }
 
 ::selection {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(200, 80, 42, 0.18);
   color: var(--text-primary);
 }
 
@@ -622,7 +629,7 @@ button.btn[type="submit"],
   left: 0;
   right: 0;
   bottom: 0;
-  background: var(--bg-1);
+  background: var(--surface-1);
   border-top: 1px solid var(--border);
   display: flex;
   padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
@@ -659,7 +666,7 @@ button.btn[type="submit"],
 }
 
 .bottom-nav a.active {
-  color: var(--text-primary);
+  color: var(--brand-300);
   background: transparent;
 }
 
@@ -701,8 +708,8 @@ button.btn[type="submit"],
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 20px;
-  font-weight: 500;
+  font-size: 17px;
+  font-weight: 600;
   color: var(--text-primary);
   font-family: var(--font-display);
   letter-spacing: -0.01em;
@@ -961,7 +968,7 @@ button.btn[type="submit"],
   font-size: 11px;
   font-weight: 600;
   color: var(--text-tertiary);
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.04em;
 }
 .calendarDay-pill.isToday {
@@ -1132,7 +1139,7 @@ button.btn[type="submit"],
 .paymentItem-pill {
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.06em;
   padding: 3px 8px;
   border-radius: 999px;

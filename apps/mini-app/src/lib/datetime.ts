@@ -162,3 +162,36 @@ export function dateFromDayKey(dayKey: string, timeZone: string = appTimeZone): 
   // Noon wall-clock avoids DST edges when building a Date for labels.
   return new Date(wallClockToUtcIso(`${dayKey}T12:00`, timeZone));
 }
+
+/** Short day label for list rows: "Пн 21.12" (weekday short + day.month). */
+export function formatGameDayShort(
+  iso: string | Date,
+  opts: { locale?: string | null; timeZone?: string } = {},
+): string {
+  const d = typeof iso === 'string' ? new Date(iso) : iso;
+  const timeZone = opts.timeZone ?? appTimeZone;
+  const locale = localeTag(opts.locale) || 'en-GB';
+  const p = partsInZone(d, timeZone);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const wd = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short' }).format(d);
+  const dayName = wd.charAt(0).toUpperCase() + wd.slice(1).replace(/\.$/, '');
+  return `${dayName} ${pad(p.day)}.${pad(p.month)}`;
+}
+
+/** Day-of-month + weekday parts in the app zone, for week strips. */
+export function gameDayParts(
+  iso: string | Date,
+  opts: { locale?: string | null; timeZone?: string } = {},
+): { key: string; day: number; weekday: string } {
+  const d = typeof iso === 'string' ? new Date(iso) : iso;
+  const timeZone = opts.timeZone ?? appTimeZone;
+  const locale = localeTag(opts.locale) || 'en-GB';
+  const p = partsInZone(d, timeZone);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const wd = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short' }).format(d);
+  return {
+    key: `${p.year}-${pad(p.month)}-${pad(p.day)}`,
+    day: p.day,
+    weekday: wd.charAt(0).toUpperCase() + wd.slice(1).replace(/\.$/, ''),
+  };
+}

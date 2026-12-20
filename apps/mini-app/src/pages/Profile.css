@@ -197,7 +197,7 @@ a.profileHero-username:active {
   font-weight: 700;
   font-family: var(--font-display);
   letter-spacing: 0.02em;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .profileHero-badge-admin {
@@ -222,7 +222,7 @@ a.profileHero-username:active {
   font-size: 13px;
   font-weight: 700;
   font-family: var(--font-body);
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.08em;
   color: var(--text-tertiary);
   margin: 0;
@@ -370,7 +370,7 @@ a.profileHero-username:active {
   gap: 8px;
   padding: 12px 14px;
   background: var(--brand-soft);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
   font-size: 12px;
   color: var(--text-secondary);
@@ -620,7 +620,7 @@ a.profileHero-username:active {
   border-radius: 999px;
   font-size: 10px;
   font-weight: 700;
-  text-transform: uppercase;
+  text-transform: none;
   letter-spacing: 0.03em;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
   border: 1px solid rgba(255, 255, 255, 0.18);
