@@ -15,6 +15,8 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
   private readonly token: string | undefined;
   /** @username without @ — from getMe() or BOT_USERNAME env. */
   private botUsername: string | null = null;
+  /** Extra handlers (e.g. group boards) registered before the bot starts. */
+  private readonly setups: Array<(bot: Bot<Context>) => void> = [];
 
   constructor(private readonly config: ConfigService) {
     this.token = this.config.get<string>('BOT_TOKEN');
@@ -27,7 +29,13 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('BOT_TOKEN not configured — bot will not start. API still works.');
       return;
     }
-    this.bot = new Bot<Context>(this.token);
+    // BOT_TEST_ENV=1 talks to Telegram's test server (needed for widgets in groups).
+    const testEnv = ['1', 'true'].includes(
+      (this.config.get<string>('BOT_TEST_ENV') ?? '').trim().toLowerCase(),
+    );
+    this.bot = new Bot<Context>(this.token, {
+      client: testEnv ? { environment: 'test' } : undefined,
+    });
 
     this.bot.use(async (ctx, next) => {
       const allowed = (ctx.update as { write_access_allowed?: unknown }).write_access_allowed;
@@ -56,6 +64,8 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
       }
     });
 
+    for (const setup of this.setups) setup(this.bot);
+
     this.bot.api
       .getMe()
       .then((me) => {
@@ -69,6 +79,16 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
     this.bot
       .start()
       .catch((err) => this.logger.error(`bot.start failed: ${err?.message ?? err}`));
+  }
+
+  /** Register handlers on the bot. Must be called before module init (e.g. in a constructor). */
+  onSetup(fn: (bot: Bot<Context>) => void) {
+    this.setups.push(fn);
+  }
+
+  /** The running bot, or null when BOT_TOKEN is not set. */
+  getBot(): Bot<Context> | null {
+    return this.bot;
   }
 
   /** Public bot username (no @) for t.me deep links / share sheets. */
