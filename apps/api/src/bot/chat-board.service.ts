@@ -287,7 +287,7 @@ export class ChatBoardService implements OnModuleDestroy {
       const raw = bot.api.raw as unknown as Record<string, (p: object) => Promise<{ message_id: number }>>;
       const sent = await raw.sendWidget({
         chat_id: chatId,
-        html: widgetHtml({ lang, botUsername: username }),
+        html: widgetHtml({ lang, appPath: this.sender.getAppPath() ?? username }),
         chat_data: widgetData({
           city: board.city,
           lang,
@@ -319,7 +319,7 @@ export class ChatBoardService implements OnModuleDestroy {
 
   private boardMarkup(lang: BoardLang, games: BoardGame[]) {
     return {
-      inline_keyboard: boardKeyboard({ lang, games, botUsername: this.sender.getUsername() }),
+      inline_keyboard: boardKeyboard({ lang, games, appPath: this.sender.getAppPath() }),
     };
   }
 

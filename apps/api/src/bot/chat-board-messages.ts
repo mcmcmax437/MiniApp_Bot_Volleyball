@@ -154,8 +154,9 @@ export function timeLabel(date: Date, lang: BoardLang): string {
   return fmt(date, lang, { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 
-export function gameLink(botUsername: string, gameId: string): string {
-  return `https://t.me/${botUsername}?startapp=${encodeURIComponent(`g_${gameId}`)}`;
+/** appPath: "<bot>/<app>" or "<bot>" (TelegramSender.getAppPath). */
+export function gameLink(appPath: string, gameId: string): string {
+  return `https://t.me/${appPath}?startapp=${encodeURIComponent(`g_${gameId}`)}`;
 }
 
 function seats(g: BoardGame, lang: BoardLang): string {
@@ -197,22 +198,23 @@ export type KeyboardRow = Array<
 export function boardKeyboard(opts: {
   lang: BoardLang;
   games: BoardGame[];
-  botUsername: string | null;
+  /** "<bot>/<app>" or "<bot>" (TelegramSender.getAppPath). */
+  appPath: string | null;
 }): KeyboardRow[] {
   const { lang } = opts;
   const c = COPY[lang];
   const rows: KeyboardRow[] = [];
-  if (opts.botUsername) {
+  if (opts.appPath) {
     for (const g of opts.games.slice(0, BOARD_BUTTON_GAMES)) {
       const venue = g.venueName.length > 18 ? `${g.venueName.slice(0, 17)}…` : g.venueName;
       const label = `${shortDay(g.startAt, lang)} ${timeLabel(g.startAt, lang)} · ${venue} · ${seats(g, lang)}`;
-      const row: KeyboardRow = [{ text: label, url: gameLink(opts.botUsername, g.id) }];
+      const row: KeyboardRow = [{ text: label, url: gameLink(opts.appPath, g.id) }];
       if (g.occupied < g.spotsTotal) {
         row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
       }
       rows.push(row);
     }
-    rows.push([{ text: c.open, url: `https://t.me/${opts.botUsername}` }]);
+    rows.push([{ text: c.open, url: `https://t.me/${opts.appPath}` }]);
   }
   return rows;
 }
@@ -267,10 +269,10 @@ export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'app' | 'err';
  * chatData (updated by the bot). Tapping a game opens it in the Mini App;
  * "I'm in" asks the bot to join and shows the answer.
  */
-export function widgetHtml(opts: { lang: BoardLang; botUsername: string }): string {
+export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
   const c = COPY[opts.lang];
   const L = JSON.stringify({
-    u: opts.botUsername,
+    u: opts.appPath,
     e: c.empty,
     f: c.full,
     tr: c.training,

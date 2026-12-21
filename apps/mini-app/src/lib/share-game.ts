@@ -1,7 +1,10 @@
 /**
  * Share a game into Telegram chats via the native share sheet.
  *
- * Deep link: https://t.me/<bot>?startapp=g_<gameId>
+ * Deep link: https://t.me/<bot>/<app>?startapp=g_<gameId> when the server
+ * knows the @BotFather Mini App short name (older Telegram clients open it),
+ * otherwise https://t.me/<bot>?startapp=g_<gameId> (Main Mini App, newer
+ * clients only; older ones just open the bot chat).
  * The Mini App reads `start_param` on launch and opens /games/:id.
  *
  * Note: t.me/share/url only supports plain text (no HTML). The whole invite
@@ -22,9 +25,15 @@ export function parseGameStartParam(param: string | null | undefined): string | 
   return id || null;
 }
 
-export function gameDeepLink(botUsername: string, gameId: string): string {
-  const user = botUsername.replace(/^@/, '');
-  return `https://t.me/${user}?startapp=${encodeURIComponent(gameStartParam(gameId))}`;
+export function gameDeepLink(
+  botUsername: string,
+  gameId: string,
+  appShortName?: string | null,
+): string {
+  const user = botUsername.replace(/^@/, '').trim();
+  const app = appShortName?.trim().replace(/^\/+|\/+$/g, '');
+  const path = app ? `${user}/${app}` : user;
+  return `https://t.me/${path}?startapp=${encodeURIComponent(gameStartParam(gameId))}`;
 }
 
 export type GameShareDetails = {
