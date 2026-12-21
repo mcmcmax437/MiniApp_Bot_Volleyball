@@ -795,6 +795,8 @@ export function useApi() {
         timeZone?: string | null;
         /** Bot username (no @) for t.me share / startapp deep links. */
         botUsername?: string | null;
+        /** @BotFather Mini App short name: links become t.me/<bot>/<app>. */
+        appShortName?: string | null;
       }>('/venues/default-city', { method: 'GET' }, initData),
 
     // Admin endpoints

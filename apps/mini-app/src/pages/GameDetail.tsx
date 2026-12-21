@@ -450,7 +450,7 @@ export function GameDetailPage() {
         : t('game.shareSpotsFull'),
       closedLine: g.isClosed ? t('game.shareClosed') : null,
       cta: t('game.shareCta'),
-      link: gameDeepLink(bot, g.id),
+      link: gameDeepLink(bot, g.id, cityQ.data?.appShortName),
     });
   };
   const isClosed = g.status === 'CANCELLED' || g.status === 'FINISHED';

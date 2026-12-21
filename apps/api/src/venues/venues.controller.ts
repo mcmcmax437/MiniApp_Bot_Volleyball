@@ -51,6 +51,8 @@ export class VenuesController {
       timeZone,
       /** Bot @username (no @) for t.me share / startapp deep links. */
       botUsername: this.bot.getUsername(),
+      /** @BotFather Mini App short name; links become t.me/<bot>/<app>. */
+      appShortName: this.bot.getAppShortName(),
     };
   }
 

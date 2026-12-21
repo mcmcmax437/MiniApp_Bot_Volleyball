@@ -105,6 +105,25 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
     return this.botUsername;
   }
 
+  /**
+   * Mini App short name from @BotFather /newapp (MINI_APP_SHORT_NAME).
+   * When set, links use t.me/<bot>/<app>?startapp=…, which older Telegram
+   * clients open too; t.me/<bot>?startapp=… (Main Mini App) needs a newer
+   * client and otherwise only opens the bot chat.
+   */
+  getAppShortName(): string | null {
+    const v = this.config.get<string>('MINI_APP_SHORT_NAME')?.trim().replace(/^\/+|\/+$/g, '');
+    return v || null;
+  }
+
+  /** t.me path that opens the Mini App: "<bot>/<app>" or "<bot>". */
+  getAppPath(): string | null {
+    const user = this.botUsername;
+    if (!user) return null;
+    const app = this.getAppShortName();
+    return app ? `${user}/${app}` : user;
+  }
+
   async onModuleDestroy() {
     if (this.bot) await this.bot.stop();
   }
@@ -115,12 +134,10 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
    * username; falls back to WEBAPP_URL.
    */
   openAppButton(label = 'Open app', startParam?: string): InlineKeyboard | undefined {
-    const username = this.getUsername();
-    if (username) {
-      const q = startParam
-        ? `?startapp=${encodeURIComponent(startParam)}`
-        : '';
-      return new InlineKeyboard().url(label, `https://t.me/${username}${q}`);
+    const appPath = this.getAppPath();
+    if (appPath) {
+      const q = startParam ? `?startapp=${encodeURIComponent(startParam)}` : '';
+      return new InlineKeyboard().url(label, `https://t.me/${appPath}${q}`);
     }
     const webappUrl = this.config.get<string>('WEBAPP_URL')?.trim();
     if (!webappUrl) return undefined;
