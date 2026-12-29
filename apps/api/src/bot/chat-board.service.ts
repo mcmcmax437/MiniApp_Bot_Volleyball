@@ -10,7 +10,8 @@ import { TelegramSender } from './telegram-sender';
 import { GamesService } from '../games/games.service';
 import { boardPng, boardSvg } from './chat-board-image';
 
-type WidgetQuery = { id: string; from: { id: number }; data?: string };
+type TgPerson = { id: number; first_name: string; last_name?: string; username?: string };
+type WidgetQuery = { id: string; from: TgPerson; data?: string };
 import {
   BOARD_CITIES,
   boardCopy,
@@ -110,15 +111,15 @@ export class ChatBoardService implements OnModuleDestroy {
     bot.callbackQuery(new RegExp(`^${JOIN_CB_PREFIX}(.+)$`), async (ctx) => {
       const lang = boardLang(ctx.from.language_code);
       const c = boardCopy(lang);
-      const answer = await this.joinFromChat(ctx.from.id, ctx.match[1]);
+      const answer = await this.joinFromChat(ctx.from, ctx.match[1], ctx.chat?.id ?? ctx.from.id);
       const text =
         answer === 'ok' ? c.joined
         : answer === 'already' ? c.already
         : answer === 'full' ? c.noSeats
-        : answer === 'app' ? c.needApp
+        : answer === 'new' ? c.joinedNew
         : c.failed;
       await ctx
-        .answerCallbackQuery({ text, show_alert: answer === 'app' || answer === 'err' })
+        .answerCallbackQuery({ text, show_alert: answer === 'new' || answer === 'err' })
         .catch(() => undefined);
     });
 
@@ -128,7 +129,8 @@ export class ChatBoardService implements OnModuleDestroy {
       if (!q) return next();
       let answer: WidgetJoinAnswer = 'err';
       if (q.data?.startsWith(WIDGET_JOIN_PREFIX)) {
-        answer = await this.joinFromChat(q.from.id, q.data.slice(WIDGET_JOIN_PREFIX.length));
+        const res = await this.joinFromChat(q.from, q.data.slice(WIDGET_JOIN_PREFIX.length), q.from.id);
+        answer = res === 'new' ? 'ok' : res;
       }
       const raw = bot.api.raw as unknown as Record<string, (p: object) => Promise<unknown>>;
       await raw
@@ -471,28 +473,59 @@ export class ChatBoardService implements OnModuleDestroy {
   /**
    * Join a game for a Telegram user, straight from a chat button or widget.
    * Same rules as the app (GamesService.join), plus the ban check that the
-   * HTTP route does with NotBannedGuard.
+   * HTTP route does with NotBannedGuard. Someone who never opened the app
+   * gets a profile from their Telegram name ('new').
    */
-  async joinFromChat(telegramId: number, gameId: string): Promise<WidgetJoinAnswer> {
-    const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(telegramId) } });
-    if (!user) return 'app';
-    if (user.isBanned) return 'err';
-    const game = await this.prisma.game.findUnique({
-      where: { id: gameId },
-      select: { isClosed: true, participants: { where: { userId: user.id }, select: { userId: true } } },
-    });
-    if (!game || game.isClosed) return 'err';
-    if (game.participants.length) return 'already';
+  async joinFromChat(
+    from: TgPerson,
+    gameId: string,
+    chatId: number,
+  ): Promise<WidgetJoinAnswer | 'new'> {
     try {
+      let user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) } });
+      if (user?.isBanned) return 'err';
+      const game = await this.prisma.game.findUnique({
+        where: { id: gameId },
+        select: {
+          isClosed: true,
+          status: true,
+          participants: { where: { userId: user?.id ?? '' }, select: { userId: true } },
+        },
+      });
+      if (!game || game.isClosed) return 'err';
+      if (game.participants.length) return 'already';
+      if (!user && game.status !== 'OPEN') return game.status === 'FULL' ? 'full' : 'err';
+      const isNew = !user;
+      user ??= await this.createUser(from, chatId);
       const games = this.moduleRef.get(GamesService, { strict: false });
       await games.join(user, gameId);
-      return 'ok';
+      return isNew ? 'new' : 'ok';
     } catch (err) {
       const m = (err as Error).message ?? '';
       if (/full/i.test(m)) return 'full';
-      this.logger.log(`joinFromChat(${telegramId}, ${gameId}): ${m}`);
+      this.logger.log(`joinFromChat(${from.id}, ${gameId}): ${m}`);
       return 'err';
     }
+  }
+
+  /**
+   * Same starting values as the first login (AuthService). No level and no
+   * welcomeSeenAt, so the app still offers the level picker on first open.
+   */
+  private async createUser(from: TgPerson, chatId: number) {
+    const board = await this.find(chatId);
+    return this.prisma.user.upsert({
+      where: { telegramId: BigInt(from.id) },
+      update: {},
+      create: {
+        telegramId: BigInt(from.id),
+        firstName: from.first_name,
+        lastName: from.last_name ?? null,
+        username: from.username ?? null,
+        city: board?.city ?? this.config.get<string>('DEFAULT_CITY') ?? BOARD_CITIES[0],
+        reminderOffsets: [1440, 120, 30],
+      },
+    });
   }
 
   /** Upcoming open, public games in a city with taken seats. */
@@ -516,7 +549,7 @@ export class ChatBoardService implements OnModuleDestroy {
         skillLevel: true,
         totalCost: true,
         currency: true,
-        venue: { select: { name: true } },
+        venue: { select: { name: true, address: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
       },
@@ -525,6 +558,7 @@ export class ChatBoardService implements OnModuleDestroy {
       id: g.id,
       startAt: g.startAt,
       venueName: g.venue.name,
+      address: g.venue.address,
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,

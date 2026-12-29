@@ -14,6 +14,7 @@ export type BoardGame = {
   id: string;
   startAt: Date;
   venueName: string;
+  address: string;
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
@@ -59,7 +60,8 @@ const COPY: Record<
     join: string;
     joined: string;
     already: string;
-    needApp: string;
+    /** Joined, and the bot created their profile. Telegram allows 200 characters. */
+    joinedNew: string;
     noSeats: string;
     failed: string;
   }
@@ -79,7 +81,7 @@ const COPY: Record<
     join: 'Іду',
     joined: 'Ти в грі ✓',
     already: 'Ти вже в цій грі',
-    needApp: 'Спершу відкрий VolleyBot один раз, щоб створити профіль.',
+    joinedNew: 'Ти в грі ✓ Відкрий VolleyBot, щоб вказати свій рівень і отримувати нагадування.',
     noSeats: 'Місць уже немає',
     failed: 'Не вдалося записатися. Спробуй у VolleyBot.',
   },
@@ -98,7 +100,7 @@ const COPY: Record<
     join: 'Иду',
     joined: 'Ты в игре ✓',
     already: 'Ты уже в этой игре',
-    needApp: 'Сначала открой VolleyBot один раз, чтобы создать профиль.',
+    joinedNew: 'Ты в игре ✓ Открой VolleyBot, чтобы указать свой уровень и получать напоминания.',
     noSeats: 'Мест уже нет',
     failed: 'Не удалось записаться. Попробуй в VolleyBot.',
   },
@@ -117,7 +119,7 @@ const COPY: Record<
     join: 'Gram',
     joined: 'Jesteś w grze ✓',
     already: 'Już jesteś w tej grze',
-    needApp: 'Najpierw otwórz VolleyBot raz, żeby założyć profil.',
+    joinedNew: 'Jesteś w grze ✓ Otwórz VolleyBot, żeby podać swój poziom i dostawać przypomnienia.',
     noSeats: 'Brak miejsc',
     failed: 'Nie udało się zapisać. Spróbuj w VolleyBot.',
   },
@@ -136,7 +138,7 @@ const COPY: Record<
     join: "I'm in",
     joined: "You're in ✓",
     already: "You're already in this game",
-    needApp: 'Open VolleyBot once first to create your profile.',
+    joinedNew: "You're in ✓ Open VolleyBot to set your level and get reminders.",
     noSeats: 'No seats left',
     failed: "Couldn't join. Try in VolleyBot.",
   },
@@ -192,8 +194,8 @@ export function shortDay(date: Date, lang: BoardLang): string {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${dm}`;
 }
 
-/** Group boards show this many games as buttons. */
-export const BOARD_BUTTON_GAMES = 8;
+/** Games on a group board. More would make the picture too tall to read. */
+export const BOARD_BUTTON_GAMES = 6;
 
 /** Callback data for "I'm in" on a group board. */
 export const JOIN_CB_PREFIX = 'bj:';
@@ -286,7 +288,7 @@ export function widgetData(opts: {
 }
 
 /** Answers the widget understands after a join request. */
-export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'app' | 'err';
+export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'err';
 
 /**
  * Self-contained widget HTML. It has no network access: state arrives in
@@ -305,7 +307,6 @@ export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
       ok: c.joined,
       already: c.already,
       full: c.noSeats,
-      app: c.needApp,
       err: c.failed,
     },
   });
