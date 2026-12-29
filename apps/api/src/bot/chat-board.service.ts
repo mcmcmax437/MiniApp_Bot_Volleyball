@@ -34,7 +34,7 @@ type BoardView = ReturnType<ChatBoardService['boardView']>;
 const BOARD_MAX_GAMES = 10;
 const BOARD_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
 /** Coalesce bursts of game changes into one refresh. */
-const TOUCH_DEBOUNCE_MS = 3000;
+const TOUCH_DEBOUNCE_MS = 2000;
 
 /** Writes to these models can change what a board shows. */
 const WATCHED_MODELS = new Set(['Game', 'GameParticipant', 'GameReservation', 'Venue']);
@@ -66,6 +66,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
+  /** Something changed while a refresh was running: do one more after it. */
+  private refreshAgain = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -377,7 +379,11 @@ export class ChatBoardService implements OnModuleDestroy {
 
   async refreshAll() {
     const bot = this.sender.getBot();
-    if (!bot || this.refreshing) return;
+    if (!bot) return;
+    if (this.refreshing) {
+      this.refreshAgain = true;
+      return;
+    }
     this.refreshing = true;
     try {
       const boards = await this.prisma.chatBoard.findMany();
@@ -392,6 +398,10 @@ export class ChatBoardService implements OnModuleDestroy {
       this.logger.warn(`refreshAll failed: ${(err as Error).message}`);
     } finally {
       this.refreshing = false;
+      if (this.refreshAgain) {
+        this.refreshAgain = false;
+        this.touch();
+      }
     }
   }
 
