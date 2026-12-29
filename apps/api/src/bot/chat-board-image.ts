@@ -1,0 +1,181 @@
+/**
+ * Picture of the game list for the group board, in the look of the Mini App's
+ * GameCard (see apps/mini-app/src/pages/GameCard.css). Groups can't show
+ * Telegram widgets yet, so the board is a photo with buttons under it.
+ */
+import * as path from 'node:path';
+import type { ResvgRenderOptions } from '@resvg/resvg-js';
+import {
+  BOARD_BUTTON_GAMES,
+  boardCopy,
+  shortDay,
+  timeLabel,
+  type BoardGame,
+  type BoardLang,
+} from './chat-board-messages';
+
+/**
+ * Loaded on first use: it is a native module, and if it is missing on the
+ * server only the picture should fail (the board falls back to text).
+ */
+function renderer(svg: string, options: ResvgRenderOptions) {
+  const { Resvg } = require('@resvg/resvg-js') as typeof import('@resvg/resvg-js');
+  return new Resvg(svg, options);
+}
+
+// dist/bot -> apps/api/assets/fonts (same depth from src/bot).
+const FONT_DIR = path.join(__dirname, '..', '..', 'assets', 'fonts');
+const FONT: ResvgRenderOptions['font'] = {
+  fontFiles: ['Inter-400.ttf', 'Inter-500.ttf', 'Manrope-600.ttf'].map((f) => path.join(FONT_DIR, f)),
+  loadSystemFonts: false,
+  defaultFontFamily: 'Inter',
+};
+
+const C = {
+  bg: '#f5f4f0',
+  card: '#ffffff',
+  border: '#e8e8e8',
+  text: '#1c1b19',
+  dim: '#6b6a65',
+  empty: '#e9e7e1',
+  accent: '#b8471f',
+};
+
+/** Same colors as .skillBadge-level_N in the Mini App. */
+const SKILL_COLORS = ['#6b7280', '#5b7c99', '#5a8f78', '#9a7b4a', '#9a6a52', '#8a7a9a'];
+
+const WIDTH = 400;
+const SCALE = 3;
+const PAD = 10;
+const ROW = 64;
+const GAP = 6;
+/** Telegram crops very wide pictures, so one game still gets some height. */
+const MIN_HEIGHT = 132;
+const MAX_SQUARES = 12;
+const BODY_X = PAD + 88;
+const RIGHT_X = WIDTH - PAD - 14;
+
+/** XML-safe text without emoji: the bundled fonts have no glyphs for them. */
+function clean(s: string): string {
+  return s
+    .replace(/[\p{Extended_Pictographic}\p{Cc}\u200d\ufe0f]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+type TextStyle = { size: number; weight?: number; family?: string };
+
+function text(x: number, y: number, s: string, o: TextStyle & { fill: string; anchor?: string }): string {
+  return `<text x="${x}" y="${y}" font-family="${o.family ?? 'Inter'}" font-size="${o.size}" font-weight="${o.weight ?? 400}" fill="${o.fill}" text-anchor="${o.anchor ?? 'start'}">${esc(s)}</text>`;
+}
+
+function measure(s: string, o: TextStyle): number {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="50">${text(0, 30, s, { ...o, fill: '#000' })}</svg>`;
+  return renderer(svg, { font: FONT }).getBBox()?.width ?? 0;
+}
+
+function fit(s: string, max: number, o: TextStyle): string {
+  if (measure(s, o) <= max) return s;
+  let chars = [...s];
+  while (chars.length > 1) {
+    chars = chars.slice(0, -1);
+    const cut = `${chars.join('').trimEnd()}…`;
+    if (measure(cut, o) <= max) return cut;
+  }
+  return '…';
+}
+
+const SYMBOLS: Record<string, string> = { UAH: '₴', PLN: 'zł', EUR: '€', USD: '$' };
+
+function price(g: BoardGame): string {
+  if (g.pricePerPlayer <= 0) return '';
+  const v = g.pricePerPlayer / 100;
+  const amount = Number.isInteger(v) ? String(v) : v.toFixed(2);
+  const sym = SYMBOLS[g.currency] ?? g.currency;
+  return g.currency === 'EUR' || g.currency === 'USD' ? `${sym}${amount}` : `${amount} ${sym}`;
+}
+
+function row(g: BoardGame, y: number, lang: BoardLang): string {
+  const c = boardCopy(lang);
+  const left = Math.max(0, g.spotsTotal - g.occupied);
+  const full = left === 0;
+  const out = [
+    `<rect x="${PAD + 0.5}" y="${y + 0.5}" width="${WIDTH - PAD * 2 - 1}" height="${ROW - 1}" rx="14" fill="${C.card}" stroke="${C.border}"/>`,
+    text(PAD + 14, y + 30, timeLabel(g.startAt, lang), {
+      size: 21,
+      weight: 600,
+      family: 'Manrope',
+      fill: full ? C.dim : C.text,
+    }),
+    text(PAD + 14, y + 48, shortDay(g.startAt, lang), { size: 12, fill: C.dim }),
+  ];
+
+  const cost = price(g);
+  let room = RIGHT_X - BODY_X;
+  if (cost) {
+    out.push(text(RIGHT_X, y + 27, cost, { size: 14, fill: C.dim, anchor: 'end' }));
+    room -= measure(cost, { size: 14 }) + 10;
+  }
+
+  const name: TextStyle = { size: 15, weight: 500 };
+  let nameX = BODY_X;
+  if (g.isTraining) {
+    const label = `${c.trainingLabel} ·`;
+    out.push(text(nameX, y + 27, label, { ...name, fill: C.accent }));
+    const w = measure(label, name) + 5;
+    nameX += w;
+    room -= w;
+  }
+  out.push(
+    text(nameX, y + 27, fit(clean(g.venueName), room, name), { ...name, fill: full ? C.dim : C.text }),
+  );
+
+  // One square per seat; bigger games are scaled down, as in the app.
+  const squares = Math.min(g.spotsTotal, MAX_SQUARES);
+  const taken = Math.min(squares, Math.round((g.occupied / g.spotsTotal) * squares));
+  for (let i = 0; i < squares; i++) {
+    out.push(
+      `<rect x="${BODY_X + i * 10}" y="${y + 39}" width="8" height="8" rx="2" fill="${i < taken ? C.text : C.empty}"/>`,
+    );
+  }
+  out.push(
+    text(BODY_X + squares * 10 + 6, y + 47, full ? c.fullLabel : c.spotsLeft(left), {
+      size: 12,
+      fill: full ? C.dim : C.accent,
+    }),
+  );
+
+  const badgeX = RIGHT_X - 26;
+  out.push(
+    `<rect x="${badgeX}" y="${y + 35}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
+    text(badgeX + 13, y + 46.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
+  );
+  return out.join('');
+}
+
+/** SVG of the board. Also serves as the "did anything change" signature. */
+export function boardSvg(opts: { lang: BoardLang; games: BoardGame[] }): string {
+  const games = opts.games.slice(0, BOARD_BUTTON_GAMES);
+  const content = games.length * ROW + Math.max(0, games.length - 1) * GAP;
+  const height = Math.max(MIN_HEIGHT, content + PAD * 2);
+  const top = (height - content) / 2;
+  const body = games.length
+    ? games.map((g, i) => row(g, top + i * (ROW + GAP), opts.lang)).join('')
+    : text(WIDTH / 2, height / 2 + 5, boardCopy(opts.lang).empty, {
+        size: 16,
+        weight: 500,
+        fill: C.dim,
+        anchor: 'middle',
+      });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${height}" viewBox="0 0 ${WIDTH} ${height}"><rect width="100%" height="100%" fill="${C.bg}"/>${body}</svg>`;
+}
+
+export function boardPng(svg: string): Buffer {
+  return Buffer.from(
+    renderer(svg, { font: FONT, fitTo: { mode: 'zoom', value: SCALE } }).render().asPng(),
+  );
+}
