@@ -55,7 +55,7 @@ const CB_PREFIX = 'bc:';
 /**
  * Live list of upcoming games in a Telegram chat.
  *
- * Group: add the bot, a member picks the city (later changes: admins only), the bot posts a board and
+ * Group: add the bot, a group admin picks the city, the bot posts a board and
  * pins it, then keeps it up to date. `/widget` sends the same list as a
  * Telegram widget (Bot API 10.4). Telegram allows widgets in private chats
  * now and in groups on the test server only (BOT_TEST_ENV=1).
@@ -161,7 +161,12 @@ export class ChatBoardService implements OnModuleDestroy {
     bot.command(['games', 'city'], async (ctx) => {
       const lang = boardLang(ctx.from?.language_code);
       const board = await this.find(ctx.chat.id);
-      if (ctx.message?.text?.startsWith('/city') || !board) {
+      const isCity = !!ctx.message?.text?.startsWith('/city');
+      if (isCity && !(await this.canSetCity(bot, ctx))) {
+        await ctx.reply(boardCopy(lang).adminsOnly).catch(() => undefined);
+        return;
+      }
+      if (isCity || !board) {
         await this.sendCityPicker(ctx, ctx.chat.id, board ? (board.lang as BoardLang) : lang, 'b');
         return;
       }
@@ -188,13 +193,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const lang = boardLang(ctx.from.language_code);
       const existing = await this.find(chat.id);
-      // First pick: any member. Changing a city already set: admins only.
-      if (
-        existing &&
-        existing.city !== city &&
-        chat.type !== 'private' &&
-        !(await this.isAdmin(bot, chat.id, ctx.from.id))
-      ) {
+      if (!(await this.canSetCity(bot, ctx))) {
         await ctx.answerCallbackQuery({ text: boardCopy(lang).adminsOnly, show_alert: true });
         return;
       }
@@ -235,18 +234,17 @@ export class ChatBoardService implements OnModuleDestroy {
     try {
       for (const lang of Object.keys(COMMAND_MENU) as BoardLang[]) {
         const c = COMMAND_MENU[lang];
-        const group = [
-          { command: 'games', description: c.games },
-          { command: 'city', description: c.city },
-        ];
+        const members = [{ command: 'games', description: c.games }];
+        const admins = [...members, { command: 'city', description: c.city }];
         const personal = [
-          ...group,
+          ...admins,
           { command: 'widget', description: c.widget },
           { command: 'start', description: c.start },
         ];
         // No language code = everyone whose language isn't listed.
         const language = lang === 'uk' ? {} : { language_code: lang };
-        await bot.api.setMyCommands(group, { scope: { type: 'all_group_chats' }, ...language });
+        await bot.api.setMyCommands(members, { scope: { type: 'all_group_chats' }, ...language });
+        await bot.api.setMyCommands(admins, { scope: { type: 'all_chat_administrators' }, ...language });
         await bot.api.setMyCommands(personal, { scope: { type: 'all_private_chats' }, ...language });
       }
     } catch (err) {
@@ -262,11 +260,20 @@ export class ChatBoardService implements OnModuleDestroy {
       .catch((err) => this.logger.warn(`city picker failed in ${chatId}: ${(err as Error).message}`));
   }
 
-  private async isAdmin(bot: Bot<Context>, chatId: number, userId: number): Promise<boolean> {
+  /** Groups: admins only, the first pick included. Private chat: its owner. */
+  private async canSetCity(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+    const chat = ctx.chat;
+    if (!chat || !ctx.from) return false;
+    if (chat.type === 'private') return true;
+    // An admin who writes anonymously, as the group itself.
+    if (ctx.message?.sender_chat?.id === chat.id) return true;
+    const userId = ctx.from.id;
     try {
-      const m = await bot.api.getChatMember(chatId, userId);
-      return m.status === 'creator' || m.status === 'administrator';
-    } catch {
+      // Unlike getChatMember, works when the bot itself isn't an admin.
+      const admins = await bot.api.getChatAdministrators(chat.id);
+      return admins.some((m) => m.user.id === userId);
+    } catch (err) {
+      this.logger.warn(`admin check in ${chat.id} failed: ${(err as Error).message}`);
       return false;
     }
   }
