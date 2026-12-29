@@ -2,12 +2,13 @@ import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Bot, Context, InlineKeyboard } from 'grammy';
+import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
 import type { ChatBoard } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandCityFilter } from '../shared/city';
 import { TelegramSender } from './telegram-sender';
 import { GamesService } from '../games/games.service';
+import { boardPng, boardSvg } from './chat-board-image';
 
 type WidgetQuery = { id: string; from: { id: number }; data?: string };
 import {
@@ -16,6 +17,7 @@ import {
   boardLang,
   boardKeyboard,
   boardText,
+  boardTitle,
   cityLabel,
   JOIN_CB_PREFIX,
   WIDGET_JOIN_PREFIX,
@@ -25,6 +27,8 @@ import {
   type BoardGame,
   type BoardLang,
 } from './chat-board-messages';
+
+type BoardView = ReturnType<ChatBoardService['boardView']>;
 
 const BOARD_MAX_GAMES = 10;
 const BOARD_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
@@ -139,7 +143,7 @@ export class ChatBoardService implements OnModuleDestroy {
       if (chat.type !== 'group' && chat.type !== 'supergroup') return;
       if (status === 'left' || status === 'kicked') {
         await this.prisma.chatBoard.deleteMany({ where: { chatId: BigInt(chat.id) } });
-        this.lastSent.delete(String(chat.id));
+        this.forget(chat.id);
         return;
       }
       if (old === 'left' || old === 'kicked') {
@@ -194,7 +198,7 @@ export class ChatBoardService implements OnModuleDestroy {
         create: { chatId: BigInt(chat.id), chatType: chat.type, city, lang },
         update: { city, lang, chatType: chat.type },
       });
-      this.lastSent.delete(String(chat.id));
+      this.forget(chat.id);
 
       if (mode === 'w') {
         await ctx.api.deleteMessage(chat.id, msg.message_id).catch(() => undefined);
@@ -247,19 +251,10 @@ export class ChatBoardService implements OnModuleDestroy {
 
   /** Send a fresh board message, pin it, and forget the old one. */
   private async postBoard(bot: Bot<Context>, board: ChatBoard) {
-    const games = await this.loadGames(board.city);
-    const lang = board.lang as BoardLang;
+    const view = this.boardView(board, await this.loadGames(board.city));
     const chatId = Number(board.chatId);
     try {
-      const sent = await bot.api.sendMessage(
-        chatId,
-        boardText({ city: board.city, lang, games }),
-        {
-          parse_mode: 'HTML',
-          link_preview_options: { is_disabled: true },
-          reply_markup: this.boardMarkup(lang, games),
-        },
-      );
+      const sent = await this.sendBoard(bot, chatId, view);
       if (board.messageId) {
         await bot.api.unpinChatMessage(chatId, board.messageId).catch(() => undefined);
         await bot.api.deleteMessage(chatId, board.messageId).catch(() => undefined);
@@ -268,7 +263,7 @@ export class ChatBoardService implements OnModuleDestroy {
         where: { chatId: board.chatId },
         data: { messageId: sent.message_id },
       });
-      this.lastSent.delete(String(chatId));
+      this.lastSent.set(`${chatId}:b`, view.sig);
       await this.pin(bot, chatId, sent.message_id);
     } catch (err) {
       this.logger.warn(`postBoard(${chatId}) failed: ${(err as Error).message}`);
@@ -317,10 +312,63 @@ export class ChatBoardService implements OnModuleDestroy {
     return this.sender.openAppButton(boardCopy(lang).open);
   }
 
-  private boardMarkup(lang: BoardLang, games: BoardGame[]) {
+  private boardView(b: ChatBoard, games: BoardGame[]) {
+    const lang = b.lang as BoardLang;
+    const appPath = this.sender.getAppPath();
+    const text = boardText({ city: b.city, lang, games });
+    const svg = this.drawBoard(lang, games);
+    const markup = (withSeats: boolean) => ({
+      inline_keyboard: boardKeyboard({ lang, games, appPath, withSeats }),
+    });
     return {
-      inline_keyboard: boardKeyboard({ lang, games, appPath: this.sender.getAppPath() }),
+      caption: boardTitle({ city: b.city, lang }),
+      text,
+      svg,
+      photoMarkup: markup(false),
+      textMarkup: markup(true),
+      sig: text + svg + JSON.stringify(markup(true)),
     };
+  }
+
+  /** Null when the picture can't be drawn: the board is then text only. */
+  private drawBoard(lang: BoardLang, games: BoardGame[]): string | null {
+    try {
+      return boardSvg({ lang, games });
+    } catch (err) {
+      this.logger.error(`board picture failed: ${(err as Error).message}`);
+      return null;
+    }
+  }
+
+  private photo(svg: string) {
+    return new InputFile(boardPng(svg), 'games.png');
+  }
+
+  /** Photo board; text if the chat doesn't let the bot send photos. */
+  private async sendBoard(bot: Bot<Context>, chatId: number, v: BoardView) {
+    if (v.svg) {
+      try {
+        return await bot.api.sendPhoto(chatId, this.photo(v.svg), {
+          caption: v.caption,
+          parse_mode: 'HTML',
+          show_caption_above_media: true,
+          reply_markup: v.photoMarkup,
+        });
+      } catch (err) {
+        this.logger.warn(`board photo to ${chatId} failed, sending text: ${(err as Error).message}`);
+      }
+    }
+    return bot.api.sendMessage(chatId, v.text, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      reply_markup: v.textMarkup,
+    });
+  }
+
+  /** Forget what was sent, so the next render goes out even if unchanged. */
+  private forget(chatId: number) {
+    this.lastSent.delete(`${chatId}:b`);
+    this.lastSent.delete(`${chatId}:w`);
   }
 
   /* ------------------------------ refreshing ----------------------------- */
@@ -347,26 +395,50 @@ export class ChatBoardService implements OnModuleDestroy {
 
   private async renderBoard(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
     if (!b.messageId) return;
-    const lang = b.lang as BoardLang;
-    const text = boardText({ city: b.city, lang, games });
-    const markup = this.boardMarkup(lang, games);
-    const sig = text + JSON.stringify(markup);
+    const v = this.boardView(b, games);
+    const chatId = Number(b.chatId);
     const key = `${b.chatId}:b`;
-    if (this.lastSent.get(key) === sig) return;
+    if (this.lastSent.get(key) === v.sig) return;
     try {
-      await bot.api.editMessageText(Number(b.chatId), b.messageId, text, {
-        parse_mode: 'HTML',
-        link_preview_options: { is_disabled: true },
-        reply_markup: markup,
-      });
-      this.lastSent.set(key, sig);
+      await this.editBoard(bot, chatId, b.messageId, v);
+      this.lastSent.set(key, v.sig);
     } catch (err) {
       const m = (err as Error).message;
-      if (m.includes('not modified')) this.lastSent.set(key, sig);
+      if (m.includes('not modified')) this.lastSent.set(key, v.sig);
       else if (m.includes('message to edit not found')) {
         await this.prisma.chatBoard.update({ where: { chatId: b.chatId }, data: { messageId: null } });
       } else this.logger.warn(`board edit ${b.chatId} failed: ${m}`);
     }
+  }
+
+  /** Also turns a text message (old board, city picker) into the photo board. */
+  private async editBoard(bot: Bot<Context>, chatId: number, messageId: number, v: BoardView) {
+    if (v.svg) {
+      try {
+        await bot.api.editMessageMedia(
+          chatId,
+          messageId,
+          {
+            type: 'photo',
+            media: this.photo(v.svg),
+            caption: v.caption,
+            parse_mode: 'HTML',
+            show_caption_above_media: true,
+          },
+          { reply_markup: v.photoMarkup },
+        );
+        return;
+      } catch (err) {
+        const m = (err as Error).message;
+        if (m.includes('not modified') || m.includes('message to edit not found')) throw err;
+        this.logger.warn(`board photo edit ${chatId} failed, trying text: ${m}`);
+      }
+    }
+    await bot.api.editMessageText(chatId, messageId, v.text, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      reply_markup: v.textMarkup,
+    });
   }
 
   private async renderWidget(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
@@ -441,6 +513,9 @@ export class ChatBoardService implements OnModuleDestroy {
         startAt: true,
         spotsTotal: true,
         isTraining: true,
+        skillLevel: true,
+        totalCost: true,
+        currency: true,
         venue: { select: { name: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
@@ -453,6 +528,10 @@ export class ChatBoardService implements OnModuleDestroy {
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,
+      skill: Number(g.skillLevel.slice(-1)),
+      // Same planned split as the game cards in the app (total / spots).
+      pricePerPlayer: g.spotsTotal > 0 ? Math.round(g.totalCost / g.spotsTotal) : 0,
+      currency: g.currency,
       playerTgIds: g.participants.map((p) => p.user.telegramId.toString()),
     }));
   }

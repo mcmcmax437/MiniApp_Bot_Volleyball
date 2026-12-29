@@ -17,6 +17,11 @@ export type BoardGame = {
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
+  /** 1-6, shown as S1-S6. */
+  skill: number;
+  /** Planned share per player in minor units, 0 = free. */
+  pricePerPlayer: number;
+  currency: string;
   /** Telegram ids of players in the game (to mark "you're in"). */
   playerTgIds: string[];
 };
@@ -44,6 +49,10 @@ const COPY: Record<
     empty: string;
     full: string;
     training: string;
+    /** Capitalized forms for the board picture. */
+    fullLabel: string;
+    trainingLabel: string;
+    spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
     widgetsUnsupported: string;
@@ -61,6 +70,9 @@ const COPY: Record<
     empty: 'Поки немає ігор.',
     full: 'повна',
     training: 'тренування',
+    fullLabel: 'Заповнена',
+    trainingLabel: 'Тренування',
+    spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
     widgetsUnsupported: 'Telegram поки не підтримує віджети в цьому чаті.',
@@ -77,6 +89,9 @@ const COPY: Record<
     empty: 'Пока нет игр.',
     full: 'полная',
     training: 'тренировка',
+    fullLabel: 'Заполнена',
+    trainingLabel: 'Тренировка',
+    spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
     widgetsUnsupported: 'Telegram пока не поддерживает виджеты в этом чате.',
@@ -93,6 +108,9 @@ const COPY: Record<
     empty: 'Na razie brak gier.',
     full: 'pełna',
     training: 'trening',
+    fullLabel: 'Pełna',
+    trainingLabel: 'Trening',
+    spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
     widgetsUnsupported: 'Telegram nie obsługuje jeszcze widżetów na tym czacie.',
@@ -109,6 +127,9 @@ const COPY: Record<
     empty: 'No games yet.',
     full: 'full',
     training: 'training',
+    fullLabel: 'Full',
+    trainingLabel: 'Training',
+    spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
     widgetsUnsupported: 'Telegram does not support widgets in this chat yet.',
@@ -177,14 +198,15 @@ export const BOARD_BUTTON_GAMES = 8;
 /** Callback data for "I'm in" on a group board. */
 export const JOIN_CB_PREFIX = 'bj:';
 
-/**
- * HTML body of the board message. Games themselves are buttons
- * (see boardKeyboard), so the text is just the title.
- */
+/** Title of the board, also the caption of its picture. */
+export function boardTitle(opts: { city: string; lang: BoardLang }): string {
+  return `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+}
+
+/** Board without a picture. Games themselves are buttons (see boardKeyboard). */
 export function boardText(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
-  const c = COPY[opts.lang];
-  const title = `🏐 <b>${c.title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
-  return opts.games.length ? title : `${title}\n\n${c.empty}`;
+  const title = boardTitle(opts);
+  return opts.games.length ? title : `${title}\n\n${COPY[opts.lang].empty}`;
 }
 
 export type KeyboardRow = Array<
@@ -200,6 +222,8 @@ export function boardKeyboard(opts: {
   games: BoardGame[];
   /** "<bot>/<app>" or "<bot>" (TelegramSender.getAppPath). */
   appPath: string | null;
+  /** The picture already shows seats, so its buttons leave them out. */
+  withSeats: boolean;
 }): KeyboardRow[] {
   const { lang } = opts;
   const c = COPY[lang];
@@ -207,7 +231,7 @@ export function boardKeyboard(opts: {
   if (opts.appPath) {
     for (const g of opts.games.slice(0, BOARD_BUTTON_GAMES)) {
       const venue = g.venueName.length > 18 ? `${g.venueName.slice(0, 17)}…` : g.venueName;
-      const label = `${shortDay(g.startAt, lang)} ${timeLabel(g.startAt, lang)} · ${venue} · ${seats(g, lang)}`;
+      const label = `${shortDay(g.startAt, lang)} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
       const row: KeyboardRow = [{ text: label, url: gameLink(opts.appPath, g.id) }];
       if (g.occupied < g.spotsTotal) {
         row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
