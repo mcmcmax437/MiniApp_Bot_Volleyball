@@ -148,6 +148,14 @@ export function boardCopy(lang: BoardLang) {
   return COPY[lang];
 }
 
+/** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
+export const COMMAND_MENU: Record<BoardLang, { games: string; city: string; widget: string; start: string }> = {
+  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату', widget: 'Ігри віджетом', start: 'Почати' },
+  ru: { games: 'Список игр', city: 'Выбрать город для этого чата', widget: 'Игры виджетом', start: 'Начать' },
+  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu', widget: 'Gry w widżecie', start: 'Start' },
+  en: { games: 'List of games', city: 'Pick the city for this chat', widget: 'Games as a widget', start: 'Start' },
+};
+
 const LOCALE_TAG: Record<BoardLang, string> = {
   uk: 'uk-UA',
   pl: 'pl-PL',

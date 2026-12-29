@@ -17,6 +17,7 @@ import {
   boardCopy,
   boardLang,
   boardKeyboard,
+  COMMAND_MENU,
   boardText,
   boardTitle,
   cityLabel,
@@ -109,6 +110,8 @@ export class ChatBoardService implements OnModuleDestroy {
   /* ------------------------------ handlers ------------------------------ */
 
   private register(bot: Bot<Context>) {
+    void this.publishCommands(bot);
+
     // "I'm in" under a game on a group board.
     bot.callbackQuery(new RegExp(`^${JOIN_CB_PREFIX}(.+)$`), async (ctx) => {
       const lang = boardLang(ctx.from.language_code);
@@ -222,6 +225,33 @@ export class ChatBoardService implements OnModuleDestroy {
       await this.pin(bot, chat.id, msg.message_id);
       if (saved.widgetMessageId) await this.renderWidget(bot, saved, await this.loadGames(city));
     });
+  }
+
+  /**
+   * Fill Telegram's "/" menu, so nobody has to type "/games@<bot>".
+   * /widget is left out of groups: Telegram doesn't show widgets there yet.
+   */
+  private async publishCommands(bot: Bot<Context>) {
+    try {
+      for (const lang of Object.keys(COMMAND_MENU) as BoardLang[]) {
+        const c = COMMAND_MENU[lang];
+        const group = [
+          { command: 'games', description: c.games },
+          { command: 'city', description: c.city },
+        ];
+        const personal = [
+          ...group,
+          { command: 'widget', description: c.widget },
+          { command: 'start', description: c.start },
+        ];
+        // No language code = everyone whose language isn't listed.
+        const language = lang === 'uk' ? {} : { language_code: lang };
+        await bot.api.setMyCommands(group, { scope: { type: 'all_group_chats' }, ...language });
+        await bot.api.setMyCommands(personal, { scope: { type: 'all_private_chats' }, ...language });
+      }
+    } catch (err) {
+      this.logger.warn(`setMyCommands failed: ${(err as Error).message}`);
+    }
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang, mode: 'b' | 'w') {
