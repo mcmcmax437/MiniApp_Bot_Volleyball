@@ -166,8 +166,8 @@ export class ChatBoardService implements OnModuleDestroy {
         .catch(() => undefined);
     });
 
-    // "Leave": at once where only this person sees the button, after a second
-    // tap on a group's shared board.
+    // "Leave": at once where only this person sees the button. Shared boards
+    // sent before full games got "No spots" may still have it: second tap there.
     bot.callbackQuery(new RegExp(`^${LEAVE_CB_PREFIX}(.+)$`), async (ctx) => {
       const gameId = ctx.match[1];
       const own = ctx.chat?.type === 'private' || ephemeralId(ctx) !== null;

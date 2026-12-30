@@ -54,7 +54,8 @@ const COPY: Record<
     full: string;
     training: string;
     /** Capitalized forms for the board picture. */
-    fullLabel: string;
+    /** On a full game: in the picture and on its button. */
+    noSeatsShort: string;
     trainingLabel: string;
     host: string;
     coach: string;
@@ -87,7 +88,7 @@ const COPY: Record<
     empty: 'Поки немає ігор.',
     full: 'повна',
     training: 'тренування',
-    fullLabel: 'Заповнена',
+    noSeatsShort: 'Місць немає',
     trainingLabel: 'Тренування',
     host: 'Організатор',
     coach: 'Тренер',
@@ -115,7 +116,7 @@ const COPY: Record<
     empty: 'Пока нет игр.',
     full: 'полная',
     training: 'тренировка',
-    fullLabel: 'Заполнена',
+    noSeatsShort: 'Мест нет',
     trainingLabel: 'Тренировка',
     host: 'Организатор',
     coach: 'Тренер',
@@ -143,7 +144,7 @@ const COPY: Record<
     empty: 'Na razie brak gier.',
     full: 'pełna',
     training: 'trening',
-    fullLabel: 'Pełna',
+    noSeatsShort: 'Brak miejsc',
     trainingLabel: 'Trening',
     host: 'Organizator',
     coach: 'Trener',
@@ -171,7 +172,7 @@ const COPY: Record<
     empty: 'No games yet.',
     full: 'full',
     training: 'training',
-    fullLabel: 'Full',
+    noSeatsShort: 'No spots',
     trainingLabel: 'Training',
     host: 'Host',
     coach: 'Coach',
@@ -287,15 +288,16 @@ export function boardText(opts: { city: string; lang: BoardLang; games: BoardGam
 }
 
 export type KeyboardRow = Array<
-  { text: string; url: string } | { text: string; callback_data: string }
+  | { text: string; url: string }
+  | { text: string; callback_data: string; style?: 'success' | 'danger' }
 >;
 
 /**
  * One row per game: the game itself (opens it in the Mini App), its address
  * (Google Maps) and "I'm in" (joins right from the chat). Last row opens the app.
- * In a private chat a game the viewer is in gets "Leave" instead. A group shows
- * one keyboard to everyone: "I'm in" also leaves there, and a full game, which
- * nobody can join, gets "Leave".
+ * A full game keeps its row, with "No spots" in place of "I'm in". Where only
+ * one person sees the board, their own games get "Leave" instead. On a group's
+ * shared board both other buttons bring a player their personal board.
  */
 export function boardKeyboard(opts: {
   lang: BoardLang;
@@ -304,7 +306,7 @@ export function boardKeyboard(opts: {
   appPath: string | null;
   /** The picture already shows seats, so its buttons leave them out. */
   withSeats: boolean;
-  /** Set in private chats only. */
+  /** Set when only this person sees the board. */
   viewerTgId?: string | null;
 }): KeyboardRow[] {
   const { lang } = opts;
@@ -321,9 +323,11 @@ export function boardKeyboard(opts: {
         { text: MAP_ICON, url: g.mapUrl },
       ];
       const full = g.occupied >= g.spotsTotal;
-      const mine = opts.viewerTgId ? g.playerTgIds.includes(opts.viewerTgId) : full;
-      if (mine) row.push({ text: c.leave, callback_data: `${LEAVE_CB_PREFIX}${g.id}` });
-      else if (!full) row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
+      const join = `${JOIN_CB_PREFIX}${g.id}`;
+      if (opts.viewerTgId && g.playerTgIds.includes(opts.viewerTgId)) {
+        row.push({ text: c.leave, callback_data: `${LEAVE_CB_PREFIX}${g.id}`, style: 'danger' });
+      } else if (full) row.push({ text: `🔒 ${c.noSeatsShort}`, callback_data: join });
+      else row.push({ text: c.join, callback_data: join, style: 'success' });
       rows.push(row);
     }
     rows.push([{ text: c.open, url: `https://t.me/${opts.appPath}` }]);
