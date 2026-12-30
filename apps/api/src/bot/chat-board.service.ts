@@ -106,6 +106,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
   private readonly leaveAsked = new Map<string, number>();
+  /** Chat id → the last greeting sent there. */
+  private readonly greetings = new Map<number, number>();
   /** "<chat id>:<topic>" → until when not to take the old buttons away again. */
   private readonly keysRemoved = new Map<string, number>();
   /** "<chat id>:<telegram id>:<kind>" → that member's personal board, oldest first. */
@@ -455,35 +457,50 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /**
-   * Puts the "Games" button under the message field. In a group only its owners
-   * get it: Telegram shows a selective keyboard to whoever the message mentions.
+   * Puts the "Games" button under the message field. In a group it comes with a
+   * greeting, and only the people named there get it: Telegram shows a selective
+   * keyboard to whoever the message mentions.
    */
   private async sendQuickKeys(ctx: Context, lang: BoardLang) {
     const chat = ctx.chat;
     if (!chat) return;
-    const ready = boardCopy(lang).keysReady;
-    const group = isGroup(ctx);
-    let text = ready;
-    const entities: MessageEntity[] = [];
+    const c = boardCopy(lang);
     try {
-      if (group) {
-        const owners = await this.keyOwners(ctx, chat.id);
-        if (!owners.length) return;
-        text = '';
-        for (const user of owners) {
+      if (!isGroup(ctx)) {
+        await ctx.api.sendMessage(chat.id, c.keysReady, {
+          reply_markup: quickKeyboard(lang, false),
+          disable_notification: true,
+        });
+        return;
+      }
+      const owners = await this.keyOwners(ctx, chat.id);
+      if (!owners.length) return;
+      // The first ID in GROUP_BUTTON_IDS runs the bot, the others run the games.
+      const techId = owners.length > 1 ? this.keyOwnerIds()[0] : undefined;
+      let text = `${c.hello(ctx.me.first_name)}\n`;
+      const entities: MessageEntity[] = [];
+      const line = (label: string, users: User[]) => {
+        if (!users.length) return;
+        text += `\n${label}: `;
+        users.forEach((user, i) => {
           const name = user.first_name || 'Admin';
-          if (text) text += ', ';
+          if (i) text += ', ';
           entities.push({ type: 'text_mention', offset: text.length, length: name.length, user });
           text += name;
-        }
-        text += `: ${ready[0].toLowerCase()}${ready.slice(1)}`;
-      }
-      await ctx.api.sendMessage(chat.id, text, {
+        });
+      };
+      line(c.askGames, owners.filter((u) => u.id !== techId));
+      line(c.askTech, owners.filter((u) => u.id === techId));
+      const sent = await ctx.api.sendMessage(chat.id, text, {
         ...inTopic(topicOf(ctx)),
-        ...(group ? { entities } : {}),
-        reply_markup: quickKeyboard(lang, group),
+        entities,
+        reply_markup: quickKeyboard(lang, true),
         disable_notification: true,
       });
+      // One greeting per chat is enough.
+      const previous = this.greetings.get(chat.id);
+      this.greetings.set(chat.id, sent.message_id);
+      if (previous) await ctx.api.deleteMessage(chat.id, previous).catch(() => undefined);
     } catch (err) {
       this.logger.warn(`quick keys in ${chat.id} failed: ${(err as Error).message}`);
     }
