@@ -89,6 +89,8 @@ const COPY: Record<
     keyMine: string;
     /** Sent with those buttons. */
     keysReady: string;
+    /** Group: the old buttons under the message field are gone. */
+    keysGone: string;
     mineTitle: string;
     mineEmpty: string;
     /** Admins only, under their own list: post it for the whole group. */
@@ -129,6 +131,7 @@ const COPY: Record<
     keyGames: '🏐 Ігри',
     keyMine: '✅ Мої записи',
     keysReady: 'Ігри тепер можна відкрити кнопкою під полем вводу ⬇️',
+    keysGone: 'Кнопки під полем вводу прибрано. Записатися можна у списку ігор ⬆️',
     mineTitle: 'Мої записи',
     mineEmpty: 'Ти ще нікуди не записаний.',
     showAll: '📢 Показати всім',
@@ -166,6 +169,7 @@ const COPY: Record<
     keyGames: '🏐 Игры',
     keyMine: '✅ Мои записи',
     keysReady: 'Игры теперь можно открыть кнопкой под полем ввода ⬇️',
+    keysGone: 'Кнопки под полем ввода убраны. Записаться можно в списке игр ⬆️',
     mineTitle: 'Мои записи',
     mineEmpty: 'Ты пока никуда не записан.',
     showAll: '📢 Показать всем',
@@ -203,6 +207,7 @@ const COPY: Record<
     keyGames: '🏐 Gry',
     keyMine: '✅ Moje zapisy',
     keysReady: 'Gry otworzysz teraz przyciskiem pod polem wiadomości ⬇️',
+    keysGone: 'Przyciski pod polem wiadomości zostały usunięte. Zapisy są na liście gier ⬆️',
     mineTitle: 'Moje zapisy',
     mineEmpty: 'Nie jesteś jeszcze nigdzie zapisany.',
     showAll: '📢 Pokaż wszystkim',
@@ -240,6 +245,7 @@ const COPY: Record<
     keyGames: '🏐 Games',
     keyMine: '✅ My games',
     keysReady: 'Open games with the button under the message field ⬇️',
+    keysGone: 'The buttons under the message field are gone. Sign up in the list of games ⬆️',
     mineTitle: 'My games',
     mineEmpty: "You haven't signed up for any game yet.",
     showAll: '📢 Show everyone',
@@ -255,16 +261,15 @@ export function boardCopy(lang: BoardLang) {
 export type QuickKey = 'games' | 'mine';
 
 /**
- * Button that stays under a chat's message field, so nobody types /games.
- * A tap sends the label as a normal message; quickKeyOf() reads it back.
+ * Private chat: a button that stays under the message field, so nobody types
+ * /games. A tap sends the label as a normal message; quickKeyOf() reads it back.
+ * Never in groups: that message would notify every member.
  * "My games" is hidden for now, but still answered where it was sent before.
- * `selective`: only for the people the message mentions.
  */
-export function quickKeyboard(lang: BoardLang, selective: boolean) {
+export function quickKeyboard(lang: BoardLang) {
   const c = COPY[lang];
   return {
     keyboard: [[{ text: c.keyGames }]],
-    selective,
     is_persistent: true,
     resize_keyboard: true,
   };
