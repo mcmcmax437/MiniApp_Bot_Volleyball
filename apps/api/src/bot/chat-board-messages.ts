@@ -18,6 +18,8 @@ export type BoardGame = {
   /** Google Maps link to the venue. */
   mapUrl: string;
   hostName: string;
+  /** Host's Telegram id: their own game gets "Manage", not "Leave". */
+  hostTgId: string;
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
@@ -74,6 +76,8 @@ const COPY: Record<
     notIn: string;
     /** The host leaving would cancel the game, so chats don't allow it. */
     hostStays: string;
+    /** The host's button on their own game: opens it in the app to manage or cancel. */
+    manage: string;
     joined: string;
     already: string;
     /** Joined, and the bot created their profile. Telegram allows 200 characters. */
@@ -116,6 +120,7 @@ const COPY: Record<
     leaveTapAgain: 'Точно покинути гру? Натисни ще раз.',
     notIn: 'Тебе немає в цій грі',
     hostStays: 'Ти організатор. Скасувати гру можна у VolleyBot.',
+    manage: '⚙️ Керувати',
     joined: 'Ти в грі ✓',
     already: 'Ти вже в цій грі',
     joinedNew: 'Ти в грі ✓ Відкрий VolleyBot, щоб вказати свій рівень і отримувати нагадування.',
@@ -152,6 +157,7 @@ const COPY: Record<
     leaveTapAgain: 'Точно выйти из игры? Нажми ещё раз.',
     notIn: 'Тебя нет в этой игре',
     hostStays: 'Ты организатор. Отменить игру можно в VolleyBot.',
+    manage: '⚙️ Управлять',
     joined: 'Ты в игре ✓',
     already: 'Ты уже в этой игре',
     joinedNew: 'Ты в игре ✓ Открой VolleyBot, чтобы указать свой уровень и получать напоминания.',
@@ -188,6 +194,7 @@ const COPY: Record<
     leaveTapAgain: 'Na pewno opuścić grę? Naciśnij jeszcze raz.',
     notIn: 'Nie ma Cię w tej grze',
     hostStays: 'Jesteś organizatorem. Grę możesz odwołać w VolleyBot.',
+    manage: '⚙️ Zarządzaj',
     joined: 'Jesteś w grze ✓',
     already: 'Już jesteś w tej grze',
     joinedNew: 'Jesteś w grze ✓ Otwórz VolleyBot, żeby podać swój poziom i dostawać przypomnienia.',
@@ -224,6 +231,7 @@ const COPY: Record<
     leaveTapAgain: 'Leave this game? Tap again.',
     notIn: "You're not in this game",
     hostStays: "You're the host. Cancel the game in VolleyBot.",
+    manage: '⚙️ Manage',
     joined: "You're in ✓",
     already: "You're already in this game",
     joinedNew: "You're in ✓ Open VolleyBot to set your level and get reminders.",
@@ -414,7 +422,10 @@ export function boardKeyboard(opts: {
       ];
       const full = g.occupied >= g.spotsTotal;
       const join = `${JOIN_CB_PREFIX}${g.id}`;
-      if (opts.viewerTgId && g.playerTgIds.includes(opts.viewerTgId)) {
+      if (opts.viewerTgId && g.hostTgId === opts.viewerTgId) {
+        // Leaving would cancel the game: the host manages it in the app.
+        row.push({ text: c.manage, url: gameLink(opts.appPath, g.id) });
+      } else if (opts.viewerTgId && g.playerTgIds.includes(opts.viewerTgId)) {
         row.push({ text: c.leave, callback_data: `${LEAVE_CB_PREFIX}${g.id}`, style: 'danger' });
       } else if (full) row.push({ text: `🔒 ${c.noSeatsShort}`, callback_data: join });
       else row.push({ text: c.join, callback_data: join, style: 'success' });

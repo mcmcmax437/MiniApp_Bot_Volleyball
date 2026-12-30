@@ -957,12 +957,16 @@ export class ChatBoardService implements OnModuleDestroy {
     );
   }
 
-  /** Upcoming games a Telegram user is in, in any city, private ones too. */
+  /** Upcoming games a Telegram user is in or hosts, in any city, private ones too. */
   async loadMyGames(tgId: number): Promise<BoardGame[]> {
     return this.queryGames({
       status: { in: ['OPEN', 'FULL'] },
       startAt: { gte: new Date() },
-      participants: { some: { user: { telegramId: BigInt(tgId) } } },
+      // A coach hosts a training without taking a spot: still their game.
+      OR: [
+        { participants: { some: { user: { telegramId: BigInt(tgId) } } } },
+        { host: { telegramId: BigInt(tgId) } },
+      ],
     });
   }
 
@@ -994,7 +998,7 @@ export class ChatBoardService implements OnModuleDestroy {
         venue: {
           select: { name: true, address: true, city: true, lat: true, lng: true, pinned: true },
         },
-        host: { select: { firstName: true, lastName: true } },
+        host: { select: { firstName: true, lastName: true, telegramId: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
       },
@@ -1006,6 +1010,7 @@ export class ChatBoardService implements OnModuleDestroy {
       address: g.venue.address,
       mapUrl: venueMapUrl(g.venue),
       hostName: [g.host.firstName, g.host.lastName].filter(Boolean).join(' '),
+      hostTgId: g.host.telegramId.toString(),
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,
