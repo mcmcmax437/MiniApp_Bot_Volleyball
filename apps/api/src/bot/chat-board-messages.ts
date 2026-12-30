@@ -257,6 +257,18 @@ export const JOIN_CB_PREFIX = 'bj:';
 export const LEAVE_CB_PREFIX = 'bl:';
 const MAP_ICON = '🗺️';
 
+/** Street and number for the map button; the place's name if there is no street. */
+function shortAddress(g: BoardGame): string {
+  const name = g.venueName.trim();
+  const parts = g.address.split(',').map((p) => p.trim()).filter(Boolean);
+  // Older addresses may start with the place's name.
+  if (parts.length > 1 && parts[0].toLowerCase() === name.toLowerCase()) parts.shift();
+  const street = (parts[0] ?? '').replace(/^(ul\.|ulica)\s*/i, '');
+  // Only a postcode and a town: that says less than the name.
+  const s = !street || /^\d{2}-\d{3}/.test(street) ? name || street : street;
+  return s.length > 24 ? `${s.slice(0, 23)}…` : s;
+}
+
 /**
  * Google Maps: the exact point when the host set one on the map, otherwise a
  * search by address. Same rules as googleMapsUrl in the Mini App.
@@ -293,7 +305,7 @@ export type KeyboardRow = Array<
 >;
 
 /**
- * One row per game: the game itself (opens it in the Mini App), its address
+ * One row per game: its date and time (opens it in the Mini App), its address
  * (Google Maps) and "I'm in" (joins right from the chat). Last row opens the app.
  * A full game keeps its row, with "No spots" in place of "I'm in". Where only
  * one person sees the board, their own games get "Leave" instead. On a group's
@@ -314,13 +326,11 @@ export function boardKeyboard(opts: {
   const rows: KeyboardRow[] = [];
   if (opts.appPath) {
     for (const g of opts.games.slice(0, BOARD_BUTTON_GAMES)) {
-      const venue = g.venueName.length > 18 ? `${g.venueName.slice(0, 17)}…` : g.venueName;
       const day = fmt(g.startAt, lang, { day: '2-digit', month: '2-digit' });
-      // Three buttons share the row, so the date and time go first: the end gets cut.
-      const label = `${day} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
+      const label = `${day} · ${timeLabel(g.startAt, lang)}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
       const row: KeyboardRow = [
         { text: label, url: gameLink(opts.appPath, g.id) },
-        { text: MAP_ICON, url: g.mapUrl },
+        { text: `${MAP_ICON} ${shortAddress(g)}`, url: g.mapUrl },
       ];
       const full = g.occupied >= g.spotsTotal;
       const join = `${JOIN_CB_PREFIX}${g.id}`;
