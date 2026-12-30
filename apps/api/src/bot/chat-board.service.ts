@@ -106,6 +106,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
   private readonly leaveAsked = new Map<string, number>();
+  /** Boards whose hosts were checked since the bot started. */
+  private readonly hostsSynced = new Set<bigint>();
   /** Chat id → the last greeting sent there. */
   private readonly greetings = new Map<number, number>();
   /** "<chat id>:<topic>" → until when not to take the old buttons away again. */
@@ -264,7 +266,7 @@ export class ChatBoardService implements OnModuleDestroy {
                 where: { chatId: board.chatId },
                 data: { threadId },
               });
-        await this.postBoard(bot, moved);
+        await this.postBoard(bot, await this.syncHosts(bot, moved));
         await this.sendQuickKeys(ctx, board.lang as BoardLang);
       } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
@@ -291,7 +293,8 @@ export class ChatBoardService implements OnModuleDestroy {
           return;
         }
         if (elsewhere) return;
-        await this.sendPersonalList(bot, ctx, board, key === 'mine' ? 'mine' : 'list');
+        const synced = await this.syncHosts(bot, board);
+        await this.sendPersonalList(bot, ctx, synced, key === 'mine' ? 'mine' : 'list');
       } else if (key === 'mine') {
         await this.sendMine(bot, Number(board.chatId), board, ctx.from?.id);
       } else await this.postBoard(bot, board);
@@ -355,7 +358,7 @@ export class ChatBoardService implements OnModuleDestroy {
       await ctx.answerCallbackQuery().catch(() => undefined);
       const board = await this.find(chat.id);
       if (!board) return;
-      await this.postBoard(bot, board);
+      await this.postBoard(bot, await this.syncHosts(bot, board));
       // The shared list is now pinned for everyone: close this person's own copies.
       await this.dropAllPersonal(bot, chat.id, ctx.from.id, ephemeralId(ctx));
     });
@@ -388,11 +391,12 @@ export class ChatBoardService implements OnModuleDestroy {
         await ctx.api.unpinChatMessage(chat.id, existing.messageId).catch(() => undefined);
         await ctx.api.deleteMessage(chat.id, existing.messageId).catch(() => undefined);
       }
-      const saved = await this.prisma.chatBoard.update({
+      const updated = await this.prisma.chatBoard.update({
         where: { chatId: board.chatId },
         data: { messageId: msg.message_id, threadId: topicOf(ctx) },
       });
-      await this.renderBoard(bot, saved, await this.loadGames(saved.city));
+      const saved = await this.syncHosts(bot, updated);
+      await this.renderBoard(bot, saved, await this.loadGames(saved));
       await this.pin(bot, chat.id, msg.message_id);
       await this.sendQuickKeys(ctx, lang);
     });
@@ -430,6 +434,36 @@ export class ChatBoardService implements OnModuleDestroy {
       .split(/[\s,;]+/)
       .map(Number)
       .filter((id) => Number.isSafeInteger(id) && id > 0);
+  }
+
+  /** The people who run games: everyone in GROUP_BUTTON_IDS but the first, technical one. */
+  private organizerIds(): number[] {
+    const ids = this.keyOwnerIds();
+    return ids.length > 1 ? ids.slice(1) : ids;
+  }
+
+  /**
+   * A group where an organizer is an admin is theirs: its list has only their
+   * games, whoever asks for it. Other groups list every game in the city.
+   */
+  private async syncHosts(bot: Bot<Context>, board: ChatBoard): Promise<ChatBoard> {
+    try {
+      const organizers = board.chatType === 'private' ? [] : this.organizerIds();
+      const admins = organizers.length
+        ? await bot.api.getChatAdministrators(Number(board.chatId))
+        : [];
+      const hosts = organizers.filter((id) => admins.some((m) => m.user.id === id));
+      const hostTgIds = hosts.join(',') || null;
+      this.hostsSynced.add(board.chatId);
+      if (hostTgIds === (board.hostTgIds ?? null)) return board;
+      return await this.prisma.chatBoard.update({
+        where: { chatId: board.chatId },
+        data: { hostTgIds },
+      });
+    } catch (err) {
+      this.logger.warn(`hosts of ${board.chatId} not checked: ${(err as Error).message}`);
+      return board;
+    }
   }
 
   private async mayUseKeys(bot: Bot<Context>, ctx: Context): Promise<boolean> {
@@ -577,7 +611,7 @@ export class ChatBoardService implements OnModuleDestroy {
 
   /** Send a fresh board message, pin it, and forget the old one. */
   private async postBoard(bot: Bot<Context>, board: ChatBoard) {
-    const view = this.boardView(board, await this.loadGames(board.city));
+    const view = this.boardView(board, await this.loadGames(board));
     const chatId = Number(board.chatId);
     try {
       const sent = await this.sendBoard(bot, chatId, view, board.threadId);
@@ -692,10 +726,13 @@ export class ChatBoardService implements OnModuleDestroy {
     this.refreshing = true;
     try {
       const boards = await this.prisma.chatBoard.findMany();
-      const byCity = new Map<string, BoardGame[]>();
-      for (const b of boards) {
-        if (!byCity.has(b.city)) byCity.set(b.city, await this.loadGames(b.city));
-        const games = byCity.get(b.city)!;
+      const loaded = new Map<string, BoardGame[]>();
+      for (const found of boards) {
+        // Once per run of the bot, in case GROUP_BUTTON_IDS changed.
+        const b = this.hostsSynced.has(found.chatId) ? found : await this.syncHosts(bot, found);
+        const key = `${b.city}|${b.hostTgIds ?? ''}`;
+        if (!loaded.has(key)) loaded.set(key, await this.loadGames(b));
+        const games = loaded.get(key)!;
         if (b.messageId) await this.renderBoard(bot, b, games);
         await this.renderPersonalBoards(bot, b, games);
       }
@@ -770,7 +807,7 @@ export class ChatBoardService implements OnModuleDestroy {
     try {
       const board = await this.find(chat.id);
       if (!board) return false;
-      const v = this.boardView(board, await this.loadGames(board.city), query.from.id);
+      const v = this.boardView(board, await this.loadGames(board), query.from.id);
       if (!v.svg) return false;
       const raw = bot.api.raw as unknown as RawApi;
       let messageId = ephemeralId(ctx);
@@ -861,7 +898,7 @@ export class ChatBoardService implements OnModuleDestroy {
       return this.boardView(board, await this.loadMyGames(tgId), tgId, true);
     }
     const admin = isGroup(ctx) && (await this.canManage(bot, ctx));
-    return this.boardView(board, await this.loadGames(board.city), tgId, false, admin);
+    return this.boardView(board, await this.loadGames(board), tgId, false, admin);
   }
 
   /**
@@ -1138,14 +1175,17 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /** Upcoming open, public games in a city with taken seats. */
-  async loadGames(city: string): Promise<BoardGame[]> {
+  async loadGames(board: Pick<ChatBoard, 'city' | 'hostTgIds'>): Promise<BoardGame[]> {
     const now = new Date();
-    const aliases = expandCityFilter(city, this.config.get<string>('DEFAULT_CITY'));
+    const aliases = expandCityFilter(board.city, this.config.get<string>('DEFAULT_CITY'));
     return this.queryGames({
       status: { in: ['OPEN', 'FULL'] },
       isClosed: false,
       startAt: { gte: now, lte: new Date(now.getTime() + BOARD_HORIZON_MS) },
       venue: { city: { in: aliases } },
+      ...(board.hostTgIds
+        ? { host: { telegramId: { in: board.hostTgIds.split(',').map(BigInt) } } }
+        : {}),
     });
   }
 

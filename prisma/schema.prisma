@@ -523,6 +523,8 @@ model ChatBoard {
   messageId       Int?
   /// Forum topic the board lives in. Null: General, or a chat without topics.
   threadId        Int?
+  /// Telegram IDs, comma separated: show only games these people host. Null: all.
+  hostTgIds       String?  @db.VarChar(191)
   /// Widget message (Bot API 10.4 widgets).
   widgetMessageId Int?
   createdAt       DateTime @default(now())
