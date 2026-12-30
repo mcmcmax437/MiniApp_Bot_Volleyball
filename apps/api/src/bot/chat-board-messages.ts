@@ -65,7 +65,6 @@ const COPY: Record<
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
-    widgetsUnsupported: string;
     join: string;
     leave: string;
     left: string;
@@ -97,7 +96,6 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
-    widgetsUnsupported: 'Telegram поки не підтримує віджети в цьому чаті.',
     join: 'Іду',
     leave: 'Покинути',
     left: 'Готово, тебе більше немає в грі',
@@ -125,7 +123,6 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
-    widgetsUnsupported: 'Telegram пока не поддерживает виджеты в этом чате.',
     join: 'Иду',
     leave: 'Покинуть',
     left: 'Готово, тебя больше нет в игре',
@@ -153,7 +150,6 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
-    widgetsUnsupported: 'Telegram nie obsługuje jeszcze widżetów na tym czacie.',
     join: 'Gram',
     leave: 'Opuść',
     left: 'Nie jesteś już w tej grze',
@@ -181,7 +177,6 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
-    widgetsUnsupported: 'Telegram does not support widgets in this chat yet.',
     join: "I'm in",
     leave: 'Leave',
     left: 'You left the game',
@@ -202,11 +197,11 @@ export function boardCopy(lang: BoardLang) {
 }
 
 /** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
-export const COMMAND_MENU: Record<BoardLang, { games: string; city: string; widget: string; start: string }> = {
-  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату', widget: 'Ігри віджетом', start: 'Почати' },
-  ru: { games: 'Список игр', city: 'Выбрать город для этого чата', widget: 'Игры виджетом', start: 'Начать' },
-  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu', widget: 'Gry w widżecie', start: 'Start' },
-  en: { games: 'List of games', city: 'Pick the city for this chat', widget: 'Games as a widget', start: 'Start' },
+export const COMMAND_MENU: Record<BoardLang, { games: string; city: string; start: string }> = {
+  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату', start: 'Почати' },
+  ru: { games: 'Список игр', city: 'Выбрать город для этого чата', start: 'Начать' },
+  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu', start: 'Start' },
+  en: { games: 'List of games', city: 'Pick the city for this chat', start: 'Start' },
 };
 
 const LOCALE_TAG: Record<BoardLang, string> = {

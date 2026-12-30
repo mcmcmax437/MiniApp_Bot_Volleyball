@@ -285,7 +285,8 @@ export class ChatBoardService implements OnModuleDestroy {
 
   /**
    * Fill Telegram's "/" menu, so nobody has to type "/games@<bot>".
-   * /widget is left out of groups: Telegram doesn't show widgets there yet.
+   * /widget is left out: Telegram doesn't let ordinary bots send widgets now.
+   * The command still works and starts sending widgets once Telegram allows it.
    */
   private async publishCommands(bot: Bot<Context>) {
     try {
@@ -295,7 +296,6 @@ export class ChatBoardService implements OnModuleDestroy {
         const admins = [...members, { command: 'city', description: c.city }];
         const personal = [
           ...admins,
-          { command: 'widget', description: c.widget },
           { command: 'start', description: c.start },
         ];
         // No language code = everyone whose language isn't listed.
@@ -400,9 +400,9 @@ export class ChatBoardService implements OnModuleDestroy {
       }
     } catch (err) {
       this.logger.warn(`sendWidget(${chatId}) failed: ${(err as Error).message}`);
-      await bot.api
-        .sendMessage(chatId, boardCopy(lang).widgetsUnsupported)
-        .catch(() => undefined);
+      // Telegram refuses widgets from ordinary bots since 13 Nov 2026
+      // (INPUT_MEDIA_WIDGET_NOT_ALLOWED), so send the same list as a board.
+      await this.postBoard(bot, board);
     }
   }
 
