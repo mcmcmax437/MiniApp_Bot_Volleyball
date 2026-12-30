@@ -332,6 +332,11 @@
   grid-column: 1 / -1;
 }
 
+.btn.secondary.detailClose {
+  width: 100%;
+  margin-top: 8px;
+}
+
 .detailActions-hint {
   grid-column: 1 / -1;
   margin: 0;
@@ -688,6 +693,16 @@
   font-size: 13px;
   line-height: 1.4;
   color: var(--text-secondary);
+}
+
+.detailActivity-name {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--brand-300);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .detailActivity-kind-joined {

@@ -8,6 +8,7 @@ import { useI18n } from "../i18n";
 import { formatGameDayShort, formatGameTimeOnly } from "../lib/datetime";
 import { gameDisplayStatus, type GameDisplayStatus } from "../lib/game-status";
 import "./GameCard.css";
+import { amountText } from '../lib/price';
 
 function statusLabel(status: GameDisplayStatus, t: (key: string) => string): string {
   switch (status) {
@@ -31,15 +32,10 @@ function toParticipant(u: any): ApiGameParticipantUser {
   return u as ApiGameParticipantUser;
 }
 
-function formatMoney(minor: number): string {
-  const v = minor / 100;
-  return Number.isInteger(v) ? String(v) : v.toFixed(2);
-}
-
 /** zł and ₴ read after the number ("20 zł"); $ and € before it. */
 function formatPrice(minor: number, currency: string): string {
   const sym = CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? currency;
-  const amount = formatMoney(minor);
+  const amount = amountText(minor);
   return currency === 'PLN' || currency === 'UAH' ? `${amount} ${sym}` : `${sym}${amount}`;
 }
 

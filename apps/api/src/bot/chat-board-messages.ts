@@ -17,6 +17,8 @@ export type BoardGame = {
   address: string;
   /** Google Maps link to the venue. */
   mapUrl: string;
+  /** What the map link searches for: "lat,lng" or an address. */
+  mapQuery: string;
   hostName: string;
   occupied: number;
   spotsTotal: number;
@@ -58,7 +60,8 @@ const COPY: Record<
     trainingLabel: string;
     host: string;
     coach: string;
-    address: string;
+    /** Button that opens the venue in Google Maps. */
+    place: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
@@ -82,7 +85,7 @@ const COPY: Record<
     trainingLabel: 'Тренування',
     host: 'Організатор',
     coach: 'Тренер',
-    address: 'Адреса',
+    place: 'Місце',
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
@@ -104,7 +107,7 @@ const COPY: Record<
     trainingLabel: 'Тренировка',
     host: 'Организатор',
     coach: 'Тренер',
-    address: 'Адрес',
+    place: 'Место',
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
@@ -126,7 +129,7 @@ const COPY: Record<
     trainingLabel: 'Trening',
     host: 'Organizator',
     coach: 'Trener',
-    address: 'Adres',
+    place: 'Miejsce',
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
@@ -148,7 +151,7 @@ const COPY: Record<
     trainingLabel: 'Training',
     host: 'Host',
     coach: 'Coach',
-    address: 'Address',
+    place: 'Place',
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
@@ -230,19 +233,21 @@ export const JOIN_CB_PREFIX = 'bj:';
  * Google Maps: the exact point when the host set one on the map, otherwise a
  * search by address. Same rules as googleMapsUrl in the Mini App.
  */
-export function venueMapUrl(v: {
+export function venueMapQuery(v: {
   address: string;
   city: string;
   lat: number;
   lng: number;
   pinned: boolean;
 }): string {
-  const query = v.pinned
-    ? `${v.lat},${v.lng}`
-    : v.address.includes(v.city)
-      ? v.address
-      : `${v.address}, ${v.city}`;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  if (v.pinned) return `${v.lat},${v.lng}`;
+  return v.address.includes(v.city) ? v.address : `${v.address}, ${v.city}`;
+}
+
+const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=';
+
+export function mapUrl(query: string): string {
+  return MAP_URL + encodeURIComponent(query);
 }
 
 /** Title of the board, also the caption of its picture. */
@@ -283,7 +288,7 @@ export function boardKeyboard(opts: {
       const label = `${day} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
       const row: KeyboardRow = [
         { text: label, url: gameLink(opts.appPath, g.id) },
-        { text: c.address, url: g.mapUrl },
+        { text: c.place, url: g.mapUrl },
       ];
       if (g.occupied < g.spotsTotal) {
         row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
@@ -302,13 +307,22 @@ export function boardKeyboard(opts: {
 /** Widget rows must fit without scrolling (max height 600 px). */
 export const WIDGET_MAX_GAMES = 6;
 const WIDGET_DATA_LIMIT = 1000; // Telegram limit is 1024 bytes
+const WIDGET_URL_LIMIT = 256; // Telegram refuses longer links in a widget
 
 /** Widget request: `j:<gameId>` = join that game. */
 export const WIDGET_JOIN_PREFIX = 'j:';
 
+/** Drops the address's last parts (country, city) until the link is short enough. */
+function widgetMapQuery(query: string): string {
+  const parts = query.split(', ');
+  while (parts.length && mapUrl(parts.join(', ')).length > WIDGET_URL_LIMIT) parts.pop();
+  return parts.join(', ');
+}
+
 /**
  * Compact state for the widget:
- * {t: title, g: [[id, day, time, venue, taken, total, training, mine]]}.
+ * {t: title, g: [[id, day, time, venue, taken, total, training, mine, map]]}.
+ * `map` is what the map link searches for, or "" when there was no room.
  * `viewerTgId` marks games the viewer is in (private chats only).
  * Drops games from the end until it fits in the 1 KB state limit.
  */
@@ -319,7 +333,7 @@ export function widgetData(opts: {
   viewerTgId?: string | null;
 }): string {
   const { lang, viewerTgId } = opts;
-  const rows = opts.games.slice(0, WIDGET_MAX_GAMES).map((g) => [
+  const row = (g: BoardGame, withMap: boolean) => [
     g.id,
     dayLabel(g.startAt, lang),
     timeLabel(g.startAt, lang),
@@ -328,10 +342,17 @@ export function widgetData(opts: {
     g.spotsTotal,
     g.isTraining ? 1 : 0,
     viewerTgId && g.playerTgIds.includes(viewerTgId) ? 1 : 0,
-  ]);
+    withMap ? widgetMapQuery(g.mapQuery) : '',
+  ];
+  const games = opts.games.slice(0, WIDGET_MAX_GAMES);
   const title = `${COPY[lang].title} · ${cityLabel(opts.city, lang)}`;
-  for (let n = rows.length; n >= 0; n--) {
-    const s = JSON.stringify({ t: title, g: rows.slice(0, n) });
+  // Too long: give up map links from the end first, then whole games.
+  const tries = [
+    ...games.map((_, i) => ({ n: games.length, maps: games.length - i })),
+    ...games.map((_, i) => ({ n: games.length - i, maps: 0 })),
+  ];
+  for (const { n, maps } of tries) {
+    const s = JSON.stringify({ t: title, g: games.slice(0, n).map((g, i) => row(g, i < maps)) });
     if (Buffer.byteLength(s, 'utf8') <= WIDGET_DATA_LIMIT) return s;
   }
   return JSON.stringify({ t: title, g: [] });
@@ -343,7 +364,7 @@ export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'err';
 /**
  * Self-contained widget HTML. It has no network access: state arrives in
  * chatData (updated by the bot). Tapping a game opens it in the Mini App;
- * "I'm in" asks the bot to join and shows the answer.
+ * "Place" opens Google Maps, "I'm in" asks the bot to join and shows the answer.
  */
 export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
   const c = COPY[opts.lang];
@@ -353,6 +374,8 @@ export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
     f: c.full,
     tr: c.training,
     j: c.join,
+    p: c.place,
+    g: MAP_URL,
     m: {
       ok: c.joined,
       already: c.already,
@@ -369,10 +392,12 @@ h3{margin:0 0 6px;font-size:15px}
 button{border:0;background:none;color:inherit;font:inherit;padding:0}
 .o{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:8px 0;text-align:left}
 .t{font-weight:600;min-width:42px}
-.v{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.v{flex:1;min-width:0}
+.v div{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .s{font-size:12px;color:var(--tg-theme-hint-color,#8a8178)}
 .j{font-size:13px;font-weight:600;padding:5px 11px;border-radius:14px;background:#c8502a;color:#fff}
 .j[disabled]{opacity:.5}
+.p{font-size:13px;font-weight:600;padding:4px 10px;border-radius:14px;border:1px solid rgba(127,127,127,.4)}
 .y{font-size:13px;font-weight:600;color:#c8502a;padding:5px 4px}
 .x .v,.x .t{opacity:.55}
 .n{color:var(--tg-theme-hint-color,#8a8178)}
@@ -397,10 +422,11 @@ s.g.forEach(function(r){
 if(r[1]!==day){day=r[1];l.appendChild(el('div','d',day))}
 var full=r[4]>=r[5],row=el('div',full&&!r[7]?'r x':'r'),o=el('button','o');
 o.appendChild(el('span','t',r[2]));
-o.appendChild(el('span','v',r[3]+(r[6]?' \\u00b7 '+L.tr:'')));
-o.appendChild(el('span','s',full?L.f:r[4]+'/'+r[5]));
+var v=el('div','v');v.appendChild(el('div','',r[3]));
+v.appendChild(el('div','s',(full?L.f:r[4]+'/'+r[5])+(r[6]?' \\u00b7 '+L.tr:'')));o.appendChild(v);
 o.addEventListener('click',function(){W.openTelegramLink('https://t.me/'+L.u+'?startapp=g_'+encodeURIComponent(r[0]))});
 row.appendChild(o);
+if(r[8]){var p=el('button','p',L.p);p.addEventListener('click',function(){W.openLink(L.g+encodeURIComponent(r[8]))});row.appendChild(p)}
 if(r[7])row.appendChild(el('span','y','\\u2713'));
 else if(!full){var b=el('button','j',L.j);b.addEventListener('click',function(){join(r,b)});row.appendChild(b)}
 l.appendChild(row)})}

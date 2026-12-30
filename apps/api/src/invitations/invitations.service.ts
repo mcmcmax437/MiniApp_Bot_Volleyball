@@ -5,6 +5,7 @@ import { inviteMessage, inviteResponseMessage } from '../bot/notify-messages';
 import { InvitationsRealtimeService } from './invitations-realtime.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import type { User } from '@prisma/client';
+import { playerShare } from '../games/price';
 
 type InviteOutcome = 'accepted' | 'declined' | 'ignored';
 
@@ -309,8 +310,7 @@ export class InvitationsService {
       }
 
       if (inv.game.isPaid) {
-        const amount =
-          after > 0 ? Math.round(inv.game.totalCost / after) : inv.game.totalCost;
+        const amount = playerShare(inv.game.totalCost, after);
         await tx.gamePayment.upsert({
           where: { gameId_userId: { gameId: inv.gameId, userId: me.id } },
           create: {

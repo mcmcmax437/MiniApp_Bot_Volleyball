@@ -16,6 +16,7 @@ import { canonicalizeCity, expandCityFilter, foldCity } from '../shared/city';
 import type { User, Prisma, Venue } from '@prisma/client';
 import { GameCoverService } from './game-cover.service';
 import type { GameSettingChange } from '../bot/notify-messages';
+import { playerShare } from './price';
 
 const SUPPORTED_CURRENCIES = new Set(['UAH', 'PLN', 'EUR', 'USD']);
 
@@ -65,7 +66,7 @@ export class GamesService {
    */
   perPlayerCost(totalCost: number, participantCount: number): number {
     if (participantCount <= 0) return totalCost;
-    return Math.round(totalCost / participantCount);
+    return playerShare(totalCost, participantCount);
   }
 
   /**
@@ -76,9 +77,7 @@ export class GamesService {
    * 2 players are signed up.
    */
   plannedPerPlayerCost(totalCost: number, spotsTotal: number): number {
-    if (!Number.isFinite(totalCost) || totalCost <= 0) return 0;
-    if (!Number.isFinite(spotsTotal) || spotsTotal <= 0) return 0;
-    return Math.round(totalCost / spotsTotal);
+    return playerShare(totalCost, spotsTotal);
   }
 
   async create(me: User, dto: CreateGameDto) {
@@ -1404,16 +1403,16 @@ export class GamesService {
     };
   }
 
-  /** Admin-only join/leave timeline for a game. */
+  /** Join/leave timeline for a game — its host and admins only. */
   async listActivity(me: User, gameId: string) {
-    if (me.role !== 'ADMIN') {
-      throw new ForbiddenException('Admin only');
-    }
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
-      select: { id: true },
+      select: { hostId: true },
     });
     if (!game) throw new NotFoundException('Game not found');
+    if (game.hostId !== me.id && me.role !== 'ADMIN') {
+      throw new ForbiddenException('Only the host or an admin can see the activity');
+    }
 
     const rows = await this.prisma.gameActivity.findMany({
       where: { gameId },

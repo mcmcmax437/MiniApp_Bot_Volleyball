@@ -219,7 +219,7 @@ export class GamesController {
     return this.games.leaveWaitlist(me, id);
   }
 
-  /** Admin-only join/leave timeline. */
+  /** Join/leave timeline, for the host and admins. */
   @Get(':id/activity')
   @UseGuards(JwtAuthGuard, NotBannedGuard)
   listActivity(@CurrentUser() me: User | null, @Param('id') id: string) {

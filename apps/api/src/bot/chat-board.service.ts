@@ -20,7 +20,8 @@ import {
   COMMAND_MENU,
   boardText,
   boardTitle,
-  venueMapUrl,
+  mapUrl,
+  venueMapQuery,
   cityLabel,
   JOIN_CB_PREFIX,
   WIDGET_JOIN_PREFIX,
@@ -30,6 +31,7 @@ import {
   type BoardGame,
   type BoardLang,
 } from './chat-board-messages';
+import { playerShare } from '../games/price';
 
 type BoardView = ReturnType<ChatBoardService['boardView']>;
 
@@ -610,14 +612,15 @@ export class ChatBoardService implements OnModuleDestroy {
       startAt: g.startAt,
       venueName: g.venue.name,
       address: g.venue.address,
-      mapUrl: venueMapUrl(g.venue),
+      mapUrl: mapUrl(venueMapQuery(g.venue)),
+      mapQuery: venueMapQuery(g.venue),
       hostName: [g.host.firstName, g.host.lastName].filter(Boolean).join(' '),
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,
       skill: Number(g.skillLevel.slice(-1)),
       // Same planned split as the game cards in the app (total / spots).
-      pricePerPlayer: g.spotsTotal > 0 ? Math.round(g.totalCost / g.spotsTotal) : 0,
+      pricePerPlayer: playerShare(g.totalCost, g.spotsTotal),
       currency: g.currency,
       playerTgIds: g.participants.map((p) => p.user.telegramId.toString()),
     }));
