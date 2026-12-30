@@ -15,6 +15,7 @@ export type BoardGame = {
   startAt: Date;
   venueName: string;
   address: string;
+  hostName: string;
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
@@ -53,6 +54,8 @@ const COPY: Record<
     /** Capitalized forms for the board picture. */
     fullLabel: string;
     trainingLabel: string;
+    host: string;
+    coach: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
@@ -74,6 +77,8 @@ const COPY: Record<
     training: 'тренування',
     fullLabel: 'Заповнена',
     trainingLabel: 'Тренування',
+    host: 'Організатор',
+    coach: 'Тренер',
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
@@ -93,6 +98,8 @@ const COPY: Record<
     training: 'тренировка',
     fullLabel: 'Заполнена',
     trainingLabel: 'Тренировка',
+    host: 'Организатор',
+    coach: 'Тренер',
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
@@ -112,6 +119,8 @@ const COPY: Record<
     training: 'trening',
     fullLabel: 'Pełna',
     trainingLabel: 'Trening',
+    host: 'Organizator',
+    coach: 'Trener',
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
@@ -131,6 +140,8 @@ const COPY: Record<
     training: 'training',
     fullLabel: 'Full',
     trainingLabel: 'Training',
+    host: 'Host',
+    coach: 'Coach',
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
