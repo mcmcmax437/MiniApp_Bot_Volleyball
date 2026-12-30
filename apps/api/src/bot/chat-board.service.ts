@@ -322,7 +322,10 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       await ctx.answerCallbackQuery().catch(() => undefined);
       const board = await this.find(chat.id);
-      if (board) await this.postBoard(bot, board);
+      if (!board) return;
+      await this.postBoard(bot, board);
+      // The shared list is now pinned for everyone: close this person's own copies.
+      await this.dropAllPersonal(bot, chat.id, ctx.from.id, ephemeralId(ctx));
     });
 
     bot.callbackQuery(/^bc:(\d+)(?::[bw])?$/, async (ctx) => {
@@ -717,6 +720,31 @@ export class ChatBoardService implements OnModuleDestroy {
     }
     const admin = isGroup(ctx) && (await this.canManage(bot, ctx));
     return this.boardView(board, await this.loadGames(board.city), tgId, false, admin);
+  }
+
+  /**
+   * Closes every list only this member sees in the chat that the bot still
+   * knows of (it forgets them on restart), plus `alsoId` (the one tapped in).
+   */
+  private async dropAllPersonal(
+    bot: Bot<Context>,
+    chatId: number,
+    tgId: number,
+    alsoId: number | null,
+  ) {
+    const ids = new Set<number>();
+    if (alsoId !== null) ids.add(alsoId);
+    for (const [key, p] of [...this.personal]) {
+      if (p.chatId !== chatId || p.tgId !== tgId) continue;
+      ids.add(p.messageId);
+      this.personal.delete(key);
+    }
+    const raw = bot.api.raw as unknown as RawApi;
+    for (const id of ids) {
+      await raw
+        .deleteEphemeralMessage({ chat_id: chatId, receiver_user_id: tgId, ephemeral_message_id: id })
+        .catch(() => undefined);
+    }
   }
 
   /** Closes the member's previous copy of the same list. */
