@@ -15,6 +15,8 @@ export type BoardGame = {
   startAt: Date;
   venueName: string;
   address: string;
+  /** Google Maps link to the venue. */
+  mapUrl: string;
   hostName: string;
   occupied: number;
   spotsTotal: number;
@@ -219,9 +221,34 @@ export const BOARD_BUTTON_GAMES = 6;
 /** Callback data for "I'm in" on a group board. */
 export const JOIN_CB_PREFIX = 'bj:';
 
-/** Title of the board, also the caption of its picture. */
-export function boardTitle(opts: { city: string; lang: BoardLang }): string {
-  return `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+/**
+ * Google Maps: the exact point when the host set one on the map, otherwise a
+ * search by address. Same rules as googleMapsUrl in the Mini App.
+ */
+export function venueMapUrl(v: {
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  pinned: boolean;
+}): string {
+  const query = v.pinned
+    ? `${v.lat},${v.lng}`
+    : v.address.includes(v.city)
+      ? v.address
+      : `${v.address}, ${v.city}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** Title of the board with map links to its venues; also the picture's caption. */
+export function boardTitle(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
+  const title = `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+  const venues = new Map(
+    opts.games.slice(0, BOARD_BUTTON_GAMES).map((g) => [g.mapUrl, g.venueName.slice(0, 60)]),
+  );
+  if (!venues.size) return title;
+  const links = [...venues].map(([url, name]) => `<a href="${esc(url)}">${esc(name)}</a>`);
+  return `${title}\n📍 ${links.join(' · ')}`;
 }
 
 /** Board without a picture. Games themselves are buttons (see boardKeyboard). */

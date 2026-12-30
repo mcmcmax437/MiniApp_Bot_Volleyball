@@ -15,6 +15,9 @@ import {
 import { useI18n } from '../i18n';
 import { Icon } from '../Icon';
 import { Modal } from '../Modal';
+import { PlaceField } from '../components/PlaceField';
+import type { Pin } from '../components/MapPicker';
+import { cityKeyOf } from '../lib/cities';
 import { formatGameDateTime, getAppTimeZone, utcIsoToWallClock, wallClockToUtcIso } from '../lib/datetime';
 import { coverForPlayType } from '../lib/play-type';
 import { readImageAsDataUrl } from '../lib/read-image-file';
@@ -57,6 +60,7 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
 
   const [venueName, setVenueName] = useState('');
   const [venueAddress, setVenueAddress] = useState('');
+  const [pin, setPin] = useState<Pin | null>(null);
   const [playType, setPlayType] = useState<PlayType>('OUTDOOR');
   const [startWall, setStartWall] = useState('');
   const [skillLevel, setSkillLevel] = useState<SkillLevel>('LEVEL_3');
@@ -73,6 +77,7 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
     if (!open) return;
     setVenueName(game.venue.name);
     setVenueAddress(game.venue.address);
+    setPin(game.venue.pinned ? { lat: game.venue.lat, lng: game.venue.lng } : null);
     setPlayType(game.playType);
     setStartWall(utcIsoToWallClock(game.startAt, getAppTimeZone()));
     setSkillLevel(game.skillLevel);
@@ -144,9 +149,19 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
 
     const patch: UpdateGamePayload = {};
     const name = venueName.trim();
-    const venueChanged =
-      address !== game.venue.address || (name && name !== game.venue.name);
-    if (venueChanged) {
+    const pinChanged =
+      !!pin &&
+      (!game.venue.pinned || pin.lat !== game.venue.lat || pin.lng !== game.venue.lng);
+    const addressChanged = address !== game.venue.address;
+    if (addressChanged && !pin) {
+      setError(t('map.required'));
+      return;
+    }
+    if (addressChanged || pinChanged || (name && name !== game.venue.name)) {
+      if (pin) {
+        patch.venueLat = pin.lat;
+        patch.venueLng = pin.lng;
+      }
       patch.venueAddress = address;
       if (name) patch.venueName = name;
     }
@@ -231,18 +246,19 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
         />
       </div>
 
-      <div className="field">
-        <label className="field-label" htmlFor="edit-address">
-          <Icon name="map-pin" size={12} className="icon-inline" />
-          {t('create.field.venueAddress')}
-        </label>
-        <input
-          id="edit-address"
-          value={venueAddress}
-          onChange={(e) => setVenueAddress(e.target.value)}
-          placeholder={t('create.field.venueAddressPlaceholder')}
-        />
-      </div>
+      <PlaceField
+        id="edit-address"
+        city={cityKeyOf(game.venue.city)}
+        address={venueAddress}
+        pin={pin}
+        onAddress={setVenueAddress}
+        onPick={(p) => {
+          // First point for the same address: keep the host's own wording.
+          const adding = !pin && venueAddress.trim() === game.venue.address;
+          setPin({ lat: p.lat, lng: p.lng });
+          if (p.address && !adding) setVenueAddress(p.address);
+        }}
+      />
 
       <div className="field">
         <label className="field-label">

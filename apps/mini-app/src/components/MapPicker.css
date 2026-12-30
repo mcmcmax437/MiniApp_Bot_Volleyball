@@ -1,0 +1,108 @@
+.mapPicker {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-0);
+}
+
+.mapPicker-top {
+  display: flex;
+  gap: 8px;
+  padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+}
+
+.mapPicker-close,
+.mapPicker-find {
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mapPicker-find:disabled { opacity: 0.5; }
+
+.mapPicker-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  /* 16px or iOS zooms the page on focus. */
+  font: inherit;
+  font-size: 16px;
+}
+
+.mapPicker-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  /* Keeps Leaflet's own z-indexes (up to 1000) inside this box. */
+  isolation: isolate;
+}
+
+.mapPicker-map { position: absolute; inset: 0; }
+
+/* The tip of the pin marks the exact center of the map. */
+.mapPicker-pin {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1001;
+  transform: translate(-50%, -45px);
+  pointer-events: none;
+}
+
+.mapPicker-note {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 1001;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-size: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.mapPicker-bottom { padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+.mapPicker-bottom .btn { width: 100%; }
+
+.placeField-pick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--brand-300);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.placeField-pick.isSet {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--text-primary);
+}

@@ -4,6 +4,8 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsOptional,
   IsString,
   Max,
@@ -43,6 +45,15 @@ export class CreateGameDto {
   @IsString()
   @MaxLength(240)
   venueAddress!: string;
+
+  /** Point the host chose on the map; both or neither. */
+  @IsOptional()
+  @IsLatitude()
+  venueLat?: number;
+
+  @IsOptional()
+  @IsLongitude()
+  venueLng?: number;
 
   @IsDateString()
   startAt!: string;

@@ -22,7 +22,9 @@ import {
 import { coverForPlayType } from '../lib/play-type';
 import { readImageAsDataUrl } from '../lib/read-image-file';
 import { CitySwitch } from '../components/CitySwitch';
-import { cityFilterFor } from '../lib/cities';
+import { PlaceField } from '../components/PlaceField';
+import type { Pin } from '../components/MapPicker';
+import { cityFilterFor, cityKeyOf } from '../lib/cities';
 import './CreateGame.css';
 
 /** "25 zł" / "€25": per-player share as players read it. */
@@ -97,6 +99,7 @@ export function CreateGamePage() {
             city: v.city ?? filterCity ?? '',
             lat: v.lat,
             lng: v.lng,
+            pinned: v.pinned,
             indoor: v.indoor,
             surface: null,
             hourlyPrice: 0,
@@ -141,6 +144,7 @@ export function CreateGamePage() {
   const [venueId, setVenueId] = useState('');
   const [venueName, setVenueName] = useState('');
   const [venueAddress, setVenueAddress] = useState('');
+  const [pin, setPin] = useState<Pin | null>(null);
   const [startAt, setStartAt] = useState(() => defaultWallStartAt());
   const [durationHours, setDurationHours] = useState<number | ''>(2);
   const [skill, setSkill] = useState<SkillLevel>('LEVEL_3');
@@ -212,6 +216,8 @@ export function CreateGamePage() {
         venueId: venueId || undefined,
         venueName: venueName.trim() || undefined,
         venueAddress: venueAddress.trim(),
+        venueLat: pin?.lat,
+        venueLng: pin?.lng,
         startAt: wallClockToUtcIso(startAt, getAppTimeZone()),
         endAt: endAtIso,
         skillLevel: skill,
@@ -281,7 +287,7 @@ export function CreateGamePage() {
     );
   }
 
-  const canSubmit = !!venueAddress.trim() && !createMut.isLoading;
+  const canSubmit = !!pin && !!venueAddress.trim() && !createMut.isLoading;
 
   return (
     <form
@@ -323,6 +329,7 @@ export function CreateGamePage() {
                   setVenueName(v.name);
                   setVenueAddress(v.address);
                 }
+                setPin(v?.pinned ? { lat: v.lat, lng: v.lng } : null);
               }}
               data-analytics-label="create-venue-select"
               aria-label={t('create.field.savedPlaces')}
@@ -370,21 +377,24 @@ export function CreateGamePage() {
           />
         </div>
 
-        <div className="field">
-          <label className="field-label" htmlFor="address">
-            <Icon name="map-pin" size={12} className="icon-inline" />
-            {t('create.field.venueAddress')}
-          </label>
-          <input
-            id="address"
-            value={venueAddress}
-            onChange={(e) => {
-              setVenueId('');
-              setVenueAddress(e.target.value);
-            }}
-            placeholder={t('create.field.venueAddressPlaceholder')}
-          />
-        </div>
+        <PlaceField
+          id="address"
+          city={cityKeyOf(filterCity)}
+          address={venueAddress}
+          pin={pin}
+          onAddress={(v) => {
+            setVenueId('');
+            setVenueAddress(v);
+          }}
+          onPick={(p) => {
+            setPin({ lat: p.lat, lng: p.lng });
+            // A saved place without a point just gets one.
+            if (selectedVenue && !selectedVenue.pinned) return;
+            setVenueId('');
+            if (p.address) setVenueAddress(p.address);
+            if (p.name && !venueName.trim()) setVenueName(p.name);
+          }}
+        />
 
         {/* PlayType — where the game will be played. Independent from
             Venue.indoor because the venue might be an indoor sports complex
@@ -733,6 +743,7 @@ export function CreateGamePage() {
       )}
 
       <div className="createSubmit">
+        {!pin && <p className="field-hint">{t('map.required')}</p>}
         <button type="submit" className="btn btn-block" disabled={!canSubmit}>
           {createMut.isLoading ? t('create.cta.creating') : t('create.cta')}
         </button>

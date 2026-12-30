@@ -27,6 +27,7 @@ import { confirmDialog } from '../lib/confirm';
 import { formatGameDateOnly, formatGameDateTime, formatGameTimeOnly } from '../lib/datetime';
 import { isGameLive } from '../lib/game-status';
 import { buildGameShareText, copyGameShareText, gameDeepLink, shareGameToTelegram } from '../lib/share-game';
+import { MapsLink } from '../components/MapsLink';
 import './GameDetail.css';
 
 /** Rating form unlocks only when status is FINISHED (host or auto +5h). */
@@ -514,10 +515,10 @@ export function GameDetailPage() {
               <span>
                 <Icon name="calendar-01" size={14} /> {formatGameDateTime(g.startAt, { locale: lang })}
               </span>
-              <span>
+              <MapsLink venue={g.venue} className="detailHero-map">
                 <Icon name="map-pin" size={14} /> {g.venue.address}
                 {g.addressHint ? ` · ${g.addressHint}` : ''}
-              </span>
+              </MapsLink>
             </div>
             {!isJoined && isFull && !g.canClaimReservedSpot && !isClosed && (
               <button
@@ -888,6 +889,9 @@ export function GameDetailPage() {
               {g.addressHint ? ` · ${g.addressHint}` : ''}
             </span>
           </div>
+          <MapsLink venue={g.venue} className="btn secondary detailInfo-map">
+            <Icon name="maps" size={16} /> {t('map.openGoogle')}
+          </MapsLink>
           {g.isPaid && (
             <div className="detailInfo-row">
               <Icon name="dollar-01" className="icon-inline" />

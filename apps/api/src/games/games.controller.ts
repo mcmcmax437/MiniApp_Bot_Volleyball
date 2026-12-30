@@ -18,6 +18,8 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsLatitude,
+  IsLongitude,
   IsOptional,
   IsString,
   Max,
@@ -56,6 +58,8 @@ class UpdateGameDto {
   @IsOptional() @IsString() venueId?: string;
   @IsOptional() @IsString() @MaxLength(120) venueName?: string;
   @IsOptional() @IsString() @MaxLength(240) venueAddress?: string;
+  @IsOptional() @IsLatitude() venueLat?: number;
+  @IsOptional() @IsLongitude() venueLng?: number;
 }
 
 class FinishGameDto {

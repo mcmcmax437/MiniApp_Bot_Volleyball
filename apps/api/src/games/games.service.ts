@@ -13,7 +13,7 @@ import { AnalyticsService } from '../analytics/analytics.service';
 import { CreateGameDto, ListGamesQuery } from './dto';
 import { SKILL_BUCKETS, SKILL_LEVELS } from '../shared/skill-levels';
 import { canonicalizeCity, expandCityFilter, foldCity } from '../shared/city';
-import type { User, Prisma } from '@prisma/client';
+import type { User, Prisma, Venue } from '@prisma/client';
 import { GameCoverService } from './game-cover.service';
 import type { GameSettingChange } from '../bot/notify-messages';
 
@@ -135,11 +135,29 @@ export class GamesService {
     return this.findOne(game.id, me);
   }
 
+  private pinVenue(id: string, pin: { lat: number; lng: number }) {
+    return this.prisma.venue.update({ where: { id }, data: { ...pin, pinned: true } });
+  }
+
   private async resolveVenue(me: User, dto: CreateGameDto) {
+    const pin =
+      typeof dto.venueLat === 'number' && typeof dto.venueLng === 'number'
+        ? { lat: dto.venueLat, lng: dto.venueLng }
+        : null;
+    // About 30 m: close enough to be the same place.
+    const samePoint = (v: Venue) =>
+      !!pin && v.pinned && Math.abs(v.lat - pin.lat) < 0.0003 && Math.abs(v.lng - pin.lng) < 0.0004;
+    // Venues are shared between hosts, so a set point is never moved, and only
+    // the place's author or an admin may set the first one.
+    const canPin = (v: Venue) =>
+      !v.pinned && (!v.submittedById || v.submittedById === me.id || me.role === 'ADMIN');
+
     if (dto.venueId) {
       const venue = await this.prisma.venue.findUnique({ where: { id: dto.venueId } });
       if (!venue) throw new NotFoundException('Venue not found');
-      return venue;
+      if (!pin || samePoint(venue)) return venue;
+      if (canPin(venue)) return this.pinVenue(venue.id, pin);
+      // Someone else's place: leave it alone, this host gets their own below.
     }
 
     const normalizedAddress = dto.venueAddress.trim();
@@ -150,14 +168,21 @@ export class GamesService {
     const defaultCity = this.config.get<string>('DEFAULT_CITY') || 'Unknown';
     const city = canonicalizeCity(me.city || defaultCity, defaultCity);
     const cityAliases = expandCityFilter(city, defaultCity);
-    const existing = await this.prisma.venue.findFirst({
+    const matches = await this.prisma.venue.findMany({
       where: {
         city: { in: cityAliases },
         address: normalizedAddress,
       },
       orderBy: { createdAt: 'desc' },
     });
-    if (existing) return existing;
+    if (pin) {
+      const same = matches.find(samePoint);
+      if (same) return same;
+      const open = matches.find(canPin);
+      if (open) return this.pinVenue(open.id, pin);
+    } else if (matches[0]) {
+      return matches[0];
+    }
 
     const defaultLat = Number(this.config.get<string>('DEFAULT_CITY_LAT') ?? 0) || 0;
     const defaultLng = Number(this.config.get<string>('DEFAULT_CITY_LNG') ?? 0) || 0;
@@ -170,8 +195,9 @@ export class GamesService {
       data: {
         name: name.slice(0, 120),
         address: normalizedAddress,
-        lat: me.lat ?? defaultLat,
-        lng: me.lng ?? defaultLng,
+        lat: pin?.lat ?? me.lat ?? defaultLat,
+        lng: pin?.lng ?? me.lng ?? defaultLng,
+        pinned: !!pin,
         indoor: false,
         surface: null,
         hourlyPrice: 0,
@@ -394,6 +420,7 @@ export class GamesService {
             address: true,
             lat: true,
             lng: true,
+            pinned: true,
             indoor: true,
             city: true,
           },
@@ -811,6 +838,8 @@ export class GamesService {
     venueId?: string;
     venueName?: string;
     venueAddress?: string;
+    venueLat?: number;
+    venueLng?: number;
   }) {
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
@@ -860,6 +889,8 @@ export class GamesService {
         venueId: patch.venueId,
         venueName: patch.venueName,
         venueAddress: patch.venueAddress?.trim() || '',
+        venueLat: patch.venueLat,
+        venueLng: patch.venueLng,
         spotsTotal: typeof patch.spotsTotal === 'number' ? patch.spotsTotal : game.spotsTotal,
       } as any);
       data.venueId = nextVenue.id;

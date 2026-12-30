@@ -111,6 +111,8 @@ export interface ApiVenue {
   address: string;
   lat: number;
   lng: number;
+  /** lat/lng is the exact point the host chose on the map. */
+  pinned?: boolean;
   indoor: boolean;
   surface: string | null;
   hourlyPrice: number;
@@ -163,7 +165,7 @@ export interface ApiGame {
   addressHint: string | null;
   // v4: where the game is being played (indoor court / outdoor court / beach).
   playType: PlayType;
-  venue: Pick<ApiVenue, 'id' | 'name' | 'address' | 'lat' | 'lng' | 'indoor' | 'city'>;
+  venue: Pick<ApiVenue, 'id' | 'name' | 'address' | 'lat' | 'lng' | 'pinned' | 'indoor' | 'city'>;
   host: ApiGameParticipantUser;
   /**
    * Public participant profiles. The list endpoint ships the public fields
@@ -236,6 +238,9 @@ export interface CreateGamePayload {
   venueId?: string;
   venueName?: string;
   venueAddress: string;
+  /** Point chosen on the map; both or neither. */
+  venueLat?: number;
+  venueLng?: number;
   startAt: string;
   endAt: string;
   skillLevel: SkillLevel;
@@ -272,6 +277,9 @@ export interface UpdateGamePayload {
   venueId?: string;
   venueName?: string;
   venueAddress?: string;
+  /** Point chosen on the map; both or neither. */
+  venueLat?: number;
+  venueLng?: number;
 }
 
 export interface GameActivityItem {

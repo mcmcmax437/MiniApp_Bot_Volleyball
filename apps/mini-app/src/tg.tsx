@@ -43,6 +43,11 @@ interface TelegramWebApp {
   close: () => void;
   /** Open a t.me / telegram.me link inside Telegram (share sheet, chats, …). */
   openTelegramLink?: (url: string) => void;
+  /** Open a web link outside the Mini App. */
+  openLink?: (url: string) => void;
+  /** While off, dragging down does not minimize the Mini App. */
+  disableVerticalSwipes?: () => void;
+  enableVerticalSwipes?: () => void;
   viewportHeight?: number;
   viewportStableHeight?: number;
   isExpanded?: boolean;

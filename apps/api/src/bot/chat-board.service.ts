@@ -20,6 +20,7 @@ import {
   COMMAND_MENU,
   boardText,
   boardTitle,
+  venueMapUrl,
   cityLabel,
   JOIN_CB_PREFIX,
   WIDGET_JOIN_PREFIX,
@@ -362,7 +363,7 @@ export class ChatBoardService implements OnModuleDestroy {
       inline_keyboard: boardKeyboard({ lang, games, appPath, withSeats }),
     });
     return {
-      caption: boardTitle({ city: b.city, lang }),
+      caption: boardTitle({ city: b.city, lang, games }),
       text,
       svg,
       photoMarkup: markup(false),
@@ -596,7 +597,9 @@ export class ChatBoardService implements OnModuleDestroy {
         skillLevel: true,
         totalCost: true,
         currency: true,
-        venue: { select: { name: true, address: true } },
+        venue: {
+          select: { name: true, address: true, city: true, lat: true, lng: true, pinned: true },
+        },
         host: { select: { firstName: true, lastName: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
@@ -607,6 +610,7 @@ export class ChatBoardService implements OnModuleDestroy {
       startAt: g.startAt,
       venueName: g.venue.name,
       address: g.venue.address,
+      mapUrl: venueMapUrl(g.venue),
       hostName: [g.host.firstName, g.host.lastName].filter(Boolean).join(' '),
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
