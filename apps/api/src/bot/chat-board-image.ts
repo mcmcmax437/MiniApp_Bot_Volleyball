@@ -1,7 +1,7 @@
 /**
  * Picture of the game list for the group board, in the look of the Mini App's
- * GameCard (see apps/mini-app/src/pages/GameCard.css). Groups can't show
- * Telegram widgets yet, so the board is a photo with buttons under it.
+ * GameCard (see apps/mini-app/src/pages/GameCard.css). The
+ * board is this photo with buttons under it.
  */
 import * as path from 'node:path';
 import type { ResvgRenderOptions } from '@resvg/resvg-js';

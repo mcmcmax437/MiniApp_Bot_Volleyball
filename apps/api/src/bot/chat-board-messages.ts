@@ -1,5 +1,5 @@
 /**
- * Texts and widget HTML for the group "board": a live list of upcoming
+ * Texts and buttons for the group "board": a live list of upcoming
  * games for one city that the bot keeps in a chat.
  */
 import { appTimeZone } from './notify-messages';
@@ -17,8 +17,6 @@ export type BoardGame = {
   address: string;
   /** Google Maps link to the venue. */
   mapUrl: string;
-  /** What the map link searches for: "lat,lng" or an address. */
-  mapQuery: string;
   hostName: string;
   occupied: number;
   spotsTotal: number;
@@ -60,12 +58,9 @@ const COPY: Record<
     trainingLabel: string;
     host: string;
     coach: string;
-    /** Name of the map button (it shows an icon). */
-    place: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
-    widgetsUnsupported: string;
     join: string;
     leave: string;
     left: string;
@@ -93,11 +88,9 @@ const COPY: Record<
     trainingLabel: 'Тренування',
     host: 'Організатор',
     coach: 'Тренер',
-    place: 'Місце',
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
-    widgetsUnsupported: 'Telegram поки не підтримує віджети в цьому чаті.',
     join: 'Іду',
     leave: 'Покинути',
     left: 'Готово, тебе більше немає в грі',
@@ -121,11 +114,9 @@ const COPY: Record<
     trainingLabel: 'Тренировка',
     host: 'Организатор',
     coach: 'Тренер',
-    place: 'Место',
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
-    widgetsUnsupported: 'Telegram пока не поддерживает виджеты в этом чате.',
     join: 'Иду',
     leave: 'Покинуть',
     left: 'Готово, тебя больше нет в игре',
@@ -149,11 +140,9 @@ const COPY: Record<
     trainingLabel: 'Trening',
     host: 'Organizator',
     coach: 'Trener',
-    place: 'Miejsce',
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
-    widgetsUnsupported: 'Telegram nie obsługuje jeszcze widżetów na tym czacie.',
     join: 'Gram',
     leave: 'Opuść',
     left: 'Nie jesteś już w tej grze',
@@ -177,11 +166,9 @@ const COPY: Record<
     trainingLabel: 'Training',
     host: 'Host',
     coach: 'Coach',
-    place: 'Place',
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
-    widgetsUnsupported: 'Telegram does not support widgets in this chat yet.',
     join: "I'm in",
     leave: 'Leave',
     left: 'You left the game',
@@ -202,11 +189,11 @@ export function boardCopy(lang: BoardLang) {
 }
 
 /** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
-export const COMMAND_MENU: Record<BoardLang, { games: string; city: string; widget: string; start: string }> = {
-  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату', widget: 'Ігри віджетом', start: 'Почати' },
-  ru: { games: 'Список игр', city: 'Выбрать город для этого чата', widget: 'Игры виджетом', start: 'Начать' },
-  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu', widget: 'Gry w widżecie', start: 'Start' },
-  en: { games: 'List of games', city: 'Pick the city for this chat', widget: 'Games as a widget', start: 'Start' },
+export const COMMAND_MENU: Record<BoardLang, { games: string; city: string }> = {
+  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату' },
+  ru: { games: 'Список игр', city: 'Выбрать город для этого чата' },
+  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu' },
+  en: { games: 'List of games', city: 'Pick the city for this chat' },
 };
 
 const LOCALE_TAG: Record<BoardLang, string> = {
@@ -225,12 +212,6 @@ function fmt(date: Date, lang: BoardLang, opts: Intl.DateTimeFormatOptions): str
     ...opts,
     timeZone: appTimeZone(),
   }).format(date);
-}
-
-/** "Пн, 21 груд." */
-export function dayLabel(date: Date, lang: BoardLang): string {
-  const s = fmt(date, lang, { weekday: 'short', day: 'numeric', month: 'short' });
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** "18:00" */
@@ -268,21 +249,19 @@ const MAP_ICON = '🗺️';
  * Google Maps: the exact point when the host set one on the map, otherwise a
  * search by address. Same rules as googleMapsUrl in the Mini App.
  */
-export function venueMapQuery(v: {
+export function venueMapUrl(v: {
   address: string;
   city: string;
   lat: number;
   lng: number;
   pinned: boolean;
 }): string {
-  if (v.pinned) return `${v.lat},${v.lng}`;
-  return v.address.includes(v.city) ? v.address : `${v.address}, ${v.city}`;
-}
-
-const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=';
-
-export function mapUrl(query: string): string {
-  return MAP_URL + encodeURIComponent(query);
+  const query = v.pinned
+    ? `${v.lat},${v.lng}`
+    : v.address.includes(v.city)
+      ? v.address
+      : `${v.address}, ${v.city}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 /** Title of the board, also the caption of its picture. */
@@ -341,150 +320,6 @@ export function boardKeyboard(opts: {
   return rows;
 }
 
-/* ------------------------------------------------------------------ */
-/* Widget                                                              */
-/* ------------------------------------------------------------------ */
-
-/** Widget rows must fit without scrolling (max height 600 px). */
-export const WIDGET_MAX_GAMES = 6;
-const WIDGET_DATA_LIMIT = 1000; // Telegram limit is 1024 bytes
-const WIDGET_URL_LIMIT = 256; // Telegram refuses longer links in a widget
-
-/** Widget request: `j:<gameId>` = join that game. */
-export const WIDGET_JOIN_PREFIX = 'j:';
-/** `l:<gameId>` = leave it. */
-export const WIDGET_LEAVE_PREFIX = 'l:';
-
-/** Drops the address's last parts (country, city) until the link is short enough. */
-function widgetMapQuery(query: string): string {
-  const parts = query.split(', ');
-  while (parts.length && mapUrl(parts.join(', ')).length > WIDGET_URL_LIMIT) parts.pop();
-  return parts.join(', ');
-}
-
-/**
- * Compact state for the widget:
- * {t: title, g: [[id, day, time, venue, taken, total, training, mine, map]]}.
- * `map` is what the map link searches for, or "" when there was no room.
- * `viewerTgId` marks games the viewer is in (private chats only).
- * Drops games from the end until it fits in the 1 KB state limit.
- */
-export function widgetData(opts: {
-  city: string;
-  lang: BoardLang;
-  games: BoardGame[];
-  viewerTgId?: string | null;
-}): string {
-  const { lang, viewerTgId } = opts;
-  const row = (g: BoardGame, withMap: boolean) => [
-    g.id,
-    dayLabel(g.startAt, lang),
-    timeLabel(g.startAt, lang),
-    g.venueName.length > 22 ? `${g.venueName.slice(0, 21)}…` : g.venueName,
-    g.occupied,
-    g.spotsTotal,
-    g.isTraining ? 1 : 0,
-    viewerTgId && g.playerTgIds.includes(viewerTgId) ? 1 : 0,
-    withMap ? widgetMapQuery(g.mapQuery) : '',
-  ];
-  const games = opts.games.slice(0, WIDGET_MAX_GAMES);
-  const title = `${COPY[lang].title} · ${cityLabel(opts.city, lang)}`;
-  // Too long: give up map links from the end first, then whole games.
-  const tries = [
-    ...games.map((_, i) => ({ n: games.length, maps: games.length - i })),
-    ...games.map((_, i) => ({ n: games.length - i, maps: 0 })),
-  ];
-  for (const { n, maps } of tries) {
-    const s = JSON.stringify({ t: title, g: games.slice(0, n).map((g, i) => row(g, i < maps)) });
-    if (Buffer.byteLength(s, 'utf8') <= WIDGET_DATA_LIMIT) return s;
-  }
-  return JSON.stringify({ t: title, g: [] });
-}
-
-/** Answers the widget understands after a join or leave request. */
-export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'err';
-export type WidgetLeaveAnswer = 'left' | 'notin' | 'host' | 'err';
-
-/**
- * Self-contained widget HTML. It has no network access: state arrives in
- * chatData (updated by the bot). Tapping a game opens it in the Mini App;
- * The map icon opens Google Maps, "I'm in" / "Leave" ask the bot and show the answer.
- */
-export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
-  const c = COPY[opts.lang];
-  const L = JSON.stringify({
-    u: opts.appPath,
-    e: c.empty,
-    f: c.full,
-    tr: c.training,
-    j: c.join,
-    q: c.leave,
-    p: c.place,
-    g: MAP_URL,
-    m: {
-      ok: c.joined,
-      already: c.already,
-      full: c.noSeats,
-      left: c.left,
-      notin: c.notIn,
-      host: c.hostStays,
-      err: c.failed,
-    },
-  });
-  return `<style>
-body{margin:0;font:14px/1.3 system-ui,sans-serif;color:var(--tg-theme-text-color,#1d1a17);background:var(--tg-theme-bg-color,#fff)}
-.w{padding:10px 12px}
-h3{margin:0 0 6px;font-size:15px}
-.d{margin:8px 0 2px;font-size:12px;color:var(--tg-theme-hint-color,#8a8178)}
-.r{display:flex;align-items:center;gap:8px;border-top:1px solid rgba(127,127,127,.15)}
-button{border:0;background:none;color:inherit;font:inherit;padding:0}
-.o{display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:8px 0;text-align:left}
-.t{font-weight:600;min-width:42px}
-.v{flex:1;min-width:0}
-.v div{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.s{font-size:12px;color:var(--tg-theme-hint-color,#8a8178)}
-.j{font-size:13px;font-weight:600;padding:5px 11px;border-radius:14px;background:#c8502a;color:#fff}
-.j[disabled]{opacity:.5}
-.p{font-size:13px;font-weight:600;padding:4px 10px;border-radius:14px;border:1px solid rgba(127,127,127,.4)}
-.p[disabled]{opacity:.5}
-.p svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
-.x .v,.x .t{opacity:.55}
-.n{color:var(--tg-theme-hint-color,#8a8178)}
-#m{margin-top:6px;font-size:12px;color:var(--tg-theme-hint-color,#8a8178);min-height:15px}
-</style>
-<div class="w"><h3 id="h">VolleyBot</h3><div id="l"></div><div id="m"></div></div>
-<script>
-var W=window.TelegramWidget,L=${L};
-function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
-function say(k){document.getElementById('m').textContent=L.m[k]||L.m.err}
-function ask(q,r,b){b.disabled=true;W.request(q+r[0]).then(function(a){
-var k=String(a&&a.result!=null?a.result:a);
-if(k==='ok'){r[7]=1;r[4]++}else if(k==='already')r[7]=1;else if(k==='left'){r[7]=0;r[4]--}else if(k==='notin')r[7]=0;else b.disabled=false;
-if(k==='ok'||k==='left'){if(W.HapticFeedback)W.HapticFeedback.notificationOccurred('success')}
-say(k);show()},function(){say('err');b.disabled=false})}
-function map(r){var p=el('button','p');p.setAttribute('aria-label',L.p);
-p.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>';
-p.addEventListener('click',function(){W.openLink(L.g+encodeURIComponent(r[8]))});return p}
-var s={t:'VolleyBot',g:[]};
-function draw(){
-try{s=JSON.parse(W.chatData)||s}catch(e){}
-show()}
-function show(){
-document.getElementById('h').textContent='\\u{1F3D0} '+s.t;
-var l=document.getElementById('l');l.textContent='';
-if(!s.g||!s.g.length){l.appendChild(el('div','n',L.e));return}
-var day='';
-s.g.forEach(function(r){
-if(r[1]!==day){day=r[1];l.appendChild(el('div','d',day))}
-var full=r[4]>=r[5],row=el('div',full&&!r[7]?'r x':'r'),o=el('button','o');
-o.appendChild(el('span','t',r[2]));
-var v=el('div','v');v.appendChild(el('div','',r[3]));
-v.appendChild(el('div','s',(full?L.f:r[4]+'/'+r[5])+(r[6]?' \\u00b7 '+L.tr:'')));o.appendChild(v);
-o.addEventListener('click',function(){W.openTelegramLink('https://t.me/'+L.u+'?startapp=g_'+encodeURIComponent(r[0]))});
-row.appendChild(o);
-if(r[8])row.appendChild(map(r));
-if(r[7]||!full){var b=el('button',r[7]?'p':'j',r[7]?L.q:L.j);b.addEventListener('click',function(){ask(r[7]?'${WIDGET_LEAVE_PREFIX}':'${WIDGET_JOIN_PREFIX}',r,b)});row.appendChild(b)}
-l.appendChild(row)})}
-if(W){W.onEvent('chatDataChanged',draw);draw();W.ready()}
-</script>`;
-}
+/** Results of a tap on "I'm in" and on "Leave". */
+export type JoinAnswer = 'ok' | 'already' | 'full' | 'err';
+export type LeaveAnswer = 'left' | 'notin' | 'host' | 'err';

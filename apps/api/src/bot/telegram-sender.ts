@@ -29,13 +29,7 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
       this.logger.warn('BOT_TOKEN not configured — bot will not start. API still works.');
       return;
     }
-    // BOT_TEST_ENV=1 talks to Telegram's test server (needed for widgets in groups).
-    const testEnv = ['1', 'true'].includes(
-      (this.config.get<string>('BOT_TEST_ENV') ?? '').trim().toLowerCase(),
-    );
-    this.bot = new Bot<Context>(this.token, {
-      client: testEnv ? { environment: 'test' } : undefined,
-    });
+    this.bot = new Bot<Context>(this.token);
 
     this.bot.use(async (ctx, next) => {
       const allowed = (ctx.update as { write_access_allowed?: unknown }).write_access_allowed;
@@ -78,14 +72,7 @@ export class TelegramSender implements OnModuleInit, OnModuleDestroy {
 
     this.bot
       .start({
-        // widget_query is not in grammY's types yet; listing updates
-        // explicitly is the only way to receive it.
-        allowed_updates: [
-          'message',
-          'callback_query',
-          'my_chat_member',
-          'widget_query',
-        ] as unknown as ReadonlyArray<'message'>,
+        allowed_updates: ['message', 'callback_query', 'my_chat_member'],
       })
       .catch((err) => this.logger.error(`bot.start failed: ${err?.message ?? err}`));
   }
