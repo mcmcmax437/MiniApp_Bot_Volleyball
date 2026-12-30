@@ -52,8 +52,6 @@ const COPY: Record<
   {
     title: string;
     pickCity: string;
-    /** Group with topics: the bot can't know which topic is meant. */
-    pickTopic: string;
     empty: string;
     full: string;
     training: string;
@@ -103,7 +101,6 @@ const COPY: Record<
   uk: {
     title: 'Ігри',
     pickCity: 'Яке місто показувати в цьому чаті?',
-    pickTopic: 'Напиши /city у темі, де показувати ігри.',
     empty: 'Поки немає ігор.',
     full: 'повна',
     training: 'тренування',
@@ -141,7 +138,6 @@ const COPY: Record<
   ru: {
     title: 'Игры',
     pickCity: 'Какой город показывать в этом чате?',
-    pickTopic: 'Напиши /city в теме, где показывать игры.',
     empty: 'Пока нет игр.',
     full: 'полная',
     training: 'тренировка',
@@ -179,7 +175,6 @@ const COPY: Record<
   pl: {
     title: 'Gry',
     pickCity: 'Które miasto pokazywać na tym czacie?',
-    pickTopic: 'Napisz /city w temacie, w którym pokazywać gry.',
     empty: 'Na razie brak gier.',
     full: 'pełna',
     training: 'trening',
@@ -217,7 +212,6 @@ const COPY: Record<
   en: {
     title: 'Games',
     pickCity: 'Which city should this chat show?',
-    pickTopic: 'Send /city in the topic where games should appear.',
     empty: 'No games yet.',
     full: 'full',
     training: 'training',

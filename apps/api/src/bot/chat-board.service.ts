@@ -211,9 +211,9 @@ export class ChatBoardService implements OnModuleDestroy {
         return;
       }
       if (old === 'left' || old === 'kicked') {
-        const lang = boardLang(ctx.from?.language_code);
-        if ('is_forum' in chat && chat.is_forum) await this.sendTopicHint(bot, chat.id, ctx.from.id, lang);
-        else await this.sendCityPicker(ctx, chat.id, lang);
+        // With topics, stay silent: an admin sends /city in the topic they want.
+        if ('is_forum' in chat && chat.is_forum) return;
+        await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
       }
     });
 
@@ -222,13 +222,16 @@ export class ChatBoardService implements OnModuleDestroy {
       const board = await this.find(ctx.chat.id);
       const isCity = !!ctx.message?.text?.startsWith('/city');
       if (isCity && !(await this.canManage(bot, ctx))) {
-        await ctx.reply(boardCopy(lang).adminsOnly).catch(() => undefined);
+        if (!inOtherTopic(ctx, board)) {
+          await ctx.reply(boardCopy(lang).adminsOnly).catch(() => undefined);
+        }
         return;
       }
       if (isCity || !board) {
         await this.sendCityPicker(ctx, ctx.chat.id, board ? (board.lang as BoardLang) : lang);
         return;
       }
+      if (inOtherTopic(ctx, board)) return;
       if (isGroup(ctx)) await this.sendPersonalList(bot, ctx, board);
       else await this.postBoard(bot, board);
     });
@@ -237,11 +240,13 @@ export class ChatBoardService implements OnModuleDestroy {
     // group with topics it moves to the topic the command was sent in.
     bot.command('games_all', async (ctx) => {
       const lang = boardLang(ctx.from?.language_code);
+      const board = await this.find(ctx.chat.id);
       if (!(await this.canManage(bot, ctx))) {
-        await ctx.reply(boardCopy(lang).adminsOnlyPost).catch(() => undefined);
+        if (!inOtherTopic(ctx, board)) {
+          await ctx.reply(boardCopy(lang).adminsOnlyPost).catch(() => undefined);
+        }
         return;
       }
-      const board = await this.find(ctx.chat.id);
       if (board) {
         const threadId = topicOf(ctx);
         const moved =
@@ -266,6 +271,7 @@ export class ChatBoardService implements OnModuleDestroy {
         await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
         return;
       }
+      if (inOtherTopic(ctx, board)) return;
       if (isGroup(ctx)) {
         // The tap is a normal message everyone sees: tidy it away (needs admin).
         const tapId = ctx.message?.message_id;
@@ -415,25 +421,6 @@ export class ChatBoardService implements OnModuleDestroy {
         disable_notification: true,
       })
       .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
-  }
-
-  /**
-   * Added to a group with topics: tell whoever added the bot where to set it up.
-   * Only they see it when Telegram allows that (the bot must be an admin).
-   */
-  private async sendTopicHint(bot: Bot<Context>, chatId: number, tgId: number, lang: BoardLang) {
-    const text = `🏐 ${boardCopy(lang).pickTopic}`;
-    try {
-      await (bot.api.raw as unknown as RawApi).sendMessage({
-        chat_id: chatId,
-        text,
-        ephemeral_message_parameters: { receiver_user_id: tgId },
-      });
-    } catch {
-      await bot.api
-        .sendMessage(chatId, text, { disable_notification: true })
-        .catch((err) => this.logger.warn(`topic hint in ${chatId} failed: ${(err as Error).message}`));
-    }
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {
@@ -1109,6 +1096,14 @@ function personalKey(chatId: number, tgId: number, kind: PersonalKind): string {
 function topicOf(ctx: Context): number | null {
   const msg = ctx.msg;
   return msg?.is_topic_message ? (msg.message_thread_id ?? null) : null;
+}
+
+/**
+ * The board has its own topic and this isn't it: the bot stays silent there,
+ * except for an admin's /city and /games_all, which move the board.
+ */
+function inOtherTopic(ctx: Context, board: ChatBoard | null): boolean {
+  return !!board?.threadId && topicOf(ctx) !== board.threadId;
 }
 
 function inTopic(threadId: number | null): { message_thread_id?: number } {
