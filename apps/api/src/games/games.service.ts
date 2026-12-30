@@ -1403,16 +1403,16 @@ export class GamesService {
     };
   }
 
-  /** Admin-only join/leave timeline for a game. */
+  /** Join/leave timeline for a game — its host and admins only. */
   async listActivity(me: User, gameId: string) {
-    if (me.role !== 'ADMIN') {
-      throw new ForbiddenException('Admin only');
-    }
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
-      select: { id: true },
+      select: { hostId: true },
     });
     if (!game) throw new NotFoundException('Game not found');
+    if (game.hostId !== me.id && me.role !== 'ADMIN') {
+      throw new ForbiddenException('Only the host or an admin can see the activity');
+    }
 
     const rows = await this.prisma.gameActivity.findMany({
       where: { gameId },

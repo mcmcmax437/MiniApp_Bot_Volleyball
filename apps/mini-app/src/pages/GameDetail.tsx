@@ -321,7 +321,7 @@ export function GameDetailPage() {
   const activityQ = useQuery(
     ['game-activity', id],
     () => api.getGameActivity(id!),
-    { enabled: !!id && isAdmin },
+    { enabled: !!id && (isAdmin || (!!viewerId && gameQ.data?.host.id === viewerId)) },
   );
   // Admins, plus users an admin granted the permission, can hold incognito seats.
   const canReserve = isAdmin || !!meQ.data?.canReserveSeats;
@@ -428,6 +428,53 @@ export function GameDetailPage() {
   const g = gameQ.data;
   const myId = meQ.data?.id;
   const isHost = myId && g.host.id === myId;
+  const shareButtons = (
+    <>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost detailActions-secondary"
+        onClick={() => {
+          setShareError(null);
+          const bot = cityQ.data?.botUsername;
+          if (!bot) {
+            setShareError(t('game.shareUnavailable'));
+            return;
+          }
+          const text = inviteText(bot);
+          const ok = shareGameToTelegram({
+            botUsername: bot,
+            gameId: g.id,
+            text,
+          });
+          if (!ok) setShareError(t('game.shareUnavailable'));
+        }}
+        data-analytics-label="game-share"
+      >
+        <Icon name="share-01" size={14} /> {t('game.share')}
+      </button>
+      <button
+        type="button"
+        className="btn btn-sm btn-ghost detailActions-secondary"
+        onClick={async () => {
+          setShareError(null);
+          const bot = cityQ.data?.botUsername;
+          if (!bot) {
+            setShareError(t('game.shareUnavailable'));
+            return;
+          }
+          if (await copyGameShareText(inviteText(bot), g.id)) {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 2000);
+          } else {
+            setShareError(t('game.copyFailed'));
+          }
+        }}
+        data-analytics-label="game-copy-invite"
+      >
+        <Icon name="copy-01" size={14} /> {copied ? t('game.copied') : t('game.copyInvite')}
+      </button>
+    </>
+  );
   const isJoined = !!g.participants.find((p) => p.userId === myId);
   const isFull = g.participantsCount + (g.reservedCount ?? 0) >= g.spotsTotal;
   const occupied = g.participantsCount + (g.reservedCount ?? 0);
@@ -928,7 +975,7 @@ export function GameDetailPage() {
             </div>
           )}
 
-          {isAdmin && (
+          {(isAdmin || isHost) && (
             <div className="detailActivity">
               <h3 className="detailActivity-title">
                 <Icon name="clock-01" size={14} />
@@ -951,12 +998,25 @@ export function GameDetailPage() {
                       : row.user.firstName;
                     const nick = row.user.username ? `@${row.user.username}` : name;
                     const when = formatGameDateTime(row.createdAt, { locale: lang });
+                    // The name sits inside the translated line and opens the profile.
+                    const [before, after] = t(
+                      row.kind === 'JOINED' ? 'gameDetail.activityJoined' : 'gameDetail.activityLeft',
+                      { name: '\u0000', when },
+                    ).split('\u0000');
                     return (
                       <li key={row.id} className="detailActivity-item">
                         <span className={`detailActivity-kind detailActivity-kind-${row.kind.toLowerCase()}`}>
-                          {row.kind === 'JOINED'
-                            ? t('gameDetail.activityJoined', { name: nick, when })
-                            : t('gameDetail.activityLeft', { name: nick, when })}
+                          {before}
+                          <button
+                            type="button"
+                            className="detailActivity-name"
+                            onClick={() =>
+                              navigate(myId === row.user.id ? '/profile' : `/users/${row.user.id}`)
+                            }
+                          >
+                            {nick}
+                          </button>
+                          {after}
                         </span>
                       </li>
                     );
@@ -968,61 +1028,19 @@ export function GameDetailPage() {
         </div>
       )}
 
-      {/* Action area */}
+      {/* Action area: the main action on top, then pairs. */}
       {!isClosed && (
         <div className="detailActions">
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost detailActions-secondary"
-            onClick={() => {
-              setShareError(null);
-              const bot = cityQ.data?.botUsername;
-              if (!bot) {
-                setShareError(t('game.shareUnavailable'));
-                return;
-              }
-              const text = inviteText(bot);
-              const ok = shareGameToTelegram({
-                botUsername: bot,
-                gameId: g.id,
-                text,
-              });
-              if (!ok) setShareError(t('game.shareUnavailable'));
-            }}
-            data-analytics-label="game-share"
-          >
-            <Icon name="share-01" size={14} /> {t('game.share')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost detailActions-secondary"
-            onClick={async () => {
-              setShareError(null);
-              const bot = cityQ.data?.botUsername;
-              if (!bot) {
-                setShareError(t('game.shareUnavailable'));
-                return;
-              }
-              if (await copyGameShareText(inviteText(bot), g.id)) {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 2000);
-              } else {
-                setShareError(t('game.copyFailed'));
-              }
-            }}
-            data-analytics-label="game-copy-invite"
-          >
-            <Icon name="copy-01" size={14} /> {copied ? t('game.copied') : t('game.copyInvite')}
-          </button>
           {isHost ? (
             <>
               <button
-                className="btn btn-sm detailActions-primary"
+                className="btn btn-sm detailActions-primary detailActions-full"
                 onClick={() => setShowInvite(true)}
                 data-analytics-label="game-invite"
               >
                 <Icon name="mail-01" size={14} /> {t('game.invitePlayers')}
               </button>
+              {shareButtons}
               <button
                 className="btn btn-sm btn-ghost detailActions-secondary"
                 onClick={() => setShowEditGame(true)}
@@ -1050,7 +1068,7 @@ export function GameDetailPage() {
                 <Icon name="checkmark-square-01" size={14} /> {t('game.finish')}
               </button>
               <button
-                className="btn btn-sm btn-ghost detailActions-danger"
+                className={`btn btn-sm btn-ghost detailActions-danger${g.isPaid ? '' : ' detailActions-full'}`}
                 onClick={async () => {
                   if (await confirmDialog(t('game.cancelConfirm'))) cancelMut.mutate();
                 }}
@@ -1062,8 +1080,9 @@ export function GameDetailPage() {
             </>
           ) : isJoined ? (
             <>
+              {shareButtons}
               <button
-                className="btn btn-sm btn-ghost detailActions-secondary"
+                className="btn btn-sm btn-ghost detailActions-secondary detailActions-full"
                 onClick={() => leaveMut.mutate()}
                 disabled={leaveMut.isLoading}
                 data-analytics-label="game-leave"
@@ -1110,6 +1129,7 @@ export function GameDetailPage() {
               {t('game.join')}
             </button>
           )}
+          {!isHost && !isJoined && shareButtons}
         </div>
       )}
 
@@ -1141,7 +1161,7 @@ export function GameDetailPage() {
         </div>
       )}
 
-      <button className="btn secondary" style={{ marginTop: 12 }} onClick={() => navigate(-1)}>
+      <button className="btn secondary detailClose" onClick={() => navigate(-1)}>
         <Icon name="arrow-left-01" size={16} /> {t('common.close')}
       </button>
 
