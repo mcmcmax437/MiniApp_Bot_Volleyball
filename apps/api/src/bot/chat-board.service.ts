@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
-import type { ChatBoard } from '@prisma/client';
+import type { ChatBoard, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandCityFilter } from '../shared/city';
 import { TelegramSender } from './telegram-sender';
@@ -23,6 +23,9 @@ import {
   cityLabel,
   JOIN_CB_PREFIX,
   LEAVE_CB_PREFIX,
+  QUICK_KEY_LABELS,
+  quickKeyboard,
+  quickKeyOf,
   type JoinAnswer,
   type LeaveAnswer,
   type BoardGame,
@@ -37,9 +40,13 @@ type PersonalBoard = {
   messageId: number;
   sig: string;
   until: number;
+  kind: PersonalKind;
 };
-/** Shown in place of the shared board, or sent as an answer to /games. */
-type PersonalKind = 'swap' | 'list';
+/**
+ * Shown in place of the shared board, sent as an answer to /games, or the
+ * member's own games ("My games" button).
+ */
+type PersonalKind = 'swap' | 'list' | 'mine';
 type RawApi = Record<string, (p: object) => Promise<unknown>>;
 
 type BoardView = ReturnType<ChatBoardService['boardView']>;
@@ -224,8 +231,30 @@ export class ChatBoardService implements OnModuleDestroy {
         return;
       }
       const board = await this.find(ctx.chat.id);
-      if (board) await this.postBoard(bot, board);
-      else await this.sendCityPicker(ctx, ctx.chat.id, lang);
+      if (board) {
+        await this.postBoard(bot, board);
+        await this.sendQuickKeys(bot, Number(board.chatId), board.lang as BoardLang);
+      } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
+    });
+
+    // Buttons under the message field: "Games" and "My games".
+    bot.hears(QUICK_KEY_LABELS, async (ctx) => {
+      const key = quickKeyOf(ctx.message?.text);
+      const chat = ctx.chat;
+      if (!key || !chat) return;
+      const board = await this.find(chat.id);
+      if (!board) {
+        await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
+        return;
+      }
+      if (isGroup(ctx)) {
+        // The tap is a normal message everyone sees: tidy it away (needs admin).
+        const tapId = ctx.message?.message_id;
+        if (tapId) await ctx.api.deleteMessage(chat.id, tapId).catch(() => undefined);
+        await this.sendPersonalList(bot, ctx, board, key === 'mine' ? 'mine' : 'list');
+      } else if (key === 'mine') {
+        await this.sendMine(bot, Number(board.chatId), board, ctx.from?.id);
+      } else await this.postBoard(bot, board);
     });
 
     bot.callbackQuery(/^bc:(\d+)(?::[bw])?$/, async (ctx) => {
@@ -262,6 +291,7 @@ export class ChatBoardService implements OnModuleDestroy {
       });
       await this.renderBoard(bot, saved, await this.loadGames(saved.city));
       await this.pin(bot, chat.id, msg.message_id);
+      await this.sendQuickKeys(bot, chat.id, lang);
     });
   }
 
@@ -287,6 +317,16 @@ export class ChatBoardService implements OnModuleDestroy {
     } catch (err) {
       this.logger.warn(`setMyCommands failed: ${(err as Error).message}`);
     }
+  }
+
+  /** Puts the "Games" / "My games" buttons under the chat's message field. */
+  private async sendQuickKeys(bot: Bot<Context>, chatId: number, lang: BoardLang) {
+    await bot.api
+      .sendMessage(chatId, boardCopy(lang).keysReady, {
+        reply_markup: quickKeyboard(lang),
+        disable_notification: true,
+      })
+      .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {
@@ -352,11 +392,12 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /** `viewer`: whose personal board it is, when not the shared one. */
-  private boardView(b: ChatBoard, games: BoardGame[], viewer?: number) {
+  /** `mine`: the viewer's own games, under "My games". */
+  private boardView(b: ChatBoard, games: BoardGame[], viewer?: number, mine = false) {
     const lang = b.lang as BoardLang;
     const appPath = this.sender.getAppPath();
-    const text = boardText({ city: b.city, lang, games });
-    const svg = this.drawBoard(lang, games);
+    const text = boardText({ city: b.city, lang, games, mine });
+    const svg = this.drawBoard(lang, games, mine ? boardCopy(lang).mineEmpty : undefined);
     const markup = (withSeats: boolean) => ({
       inline_keyboard: boardKeyboard({
         lang,
@@ -367,7 +408,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }),
     });
     return {
-      caption: boardTitle({ city: b.city, lang }),
+      caption: boardTitle({ city: b.city, lang, mine }),
       text,
       svg,
       photoMarkup: markup(false),
@@ -377,9 +418,9 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /** Null when the picture can't be drawn: the board is then text only. */
-  private drawBoard(lang: BoardLang, games: BoardGame[]): string | null {
+  private drawBoard(lang: BoardLang, games: BoardGame[], empty?: string): string | null {
     try {
-      return boardSvg({ lang, games });
+      return boardSvg({ lang, games, empty });
     } catch (err) {
       this.logger.error(`board picture failed: ${(err as Error).message}`);
       return null;
@@ -544,14 +585,22 @@ export class ChatBoardService implements OnModuleDestroy {
    * do that in answer to an ephemeral command, or any time if it is an admin.
    * Otherwise point to the shared list, which is already in the chat.
    */
-  private async sendPersonalList(bot: Bot<Context>, ctx: Context, board: ChatBoard) {
+  private async sendPersonalList(
+    bot: Bot<Context>,
+    ctx: Context,
+    board: ChatBoard,
+    kind: 'list' | 'mine' = 'list',
+  ) {
     const chatId = Number(board.chatId);
     const from = ctx.from;
     if (!from) return;
+    const mine = kind === 'mine';
     const commandId = (ctx.message as { ephemeral_message_id?: number } | undefined)
       ?.ephemeral_message_id;
     try {
-      const v = this.boardView(board, await this.loadGames(board.city), from.id);
+      const v = mine
+        ? this.boardView(board, await this.loadMyGames(from.id), from.id, true)
+        : this.boardView(board, await this.loadGames(board.city), from.id);
       const raw = bot.api.raw as unknown as RawApi;
       const common = {
         chat_id: chatId,
@@ -573,7 +622,7 @@ export class ChatBoardService implements OnModuleDestroy {
             link_preview_options: { is_disabled: true },
             reply_markup: v.textMarkup,
           }))) as { ephemeral_message_id?: number };
-      const previous = this.personal.get(personalKey(chatId, from.id, 'list'));
+      const previous = this.personal.get(personalKey(chatId, from.id, kind));
       if (previous) {
         await raw
           .deleteEphemeralMessage({
@@ -584,10 +633,15 @@ export class ChatBoardService implements OnModuleDestroy {
           .catch(() => undefined);
       }
       if (v.svg && sent.ephemeral_message_id) {
-        this.trackPersonal(chatId, from.id, 'list', sent.ephemeral_message_id, v.sig);
+        this.trackPersonal(chatId, from.id, kind, sent.ephemeral_message_id, v.sig);
       }
     } catch (err) {
       this.logger.warn(`personal list in ${chatId} failed: ${(err as Error).message}`);
+      // Own games can't point to the shared list: send them to the bot chat.
+      if (mine) {
+        await this.sendMine(bot, from.id, board, from.id);
+        return;
+      }
       if (!board.messageId) {
         await this.postBoard(bot, board);
         return;
@@ -634,7 +688,14 @@ export class ChatBoardService implements OnModuleDestroy {
   ) {
     const key = personalKey(chatId, tgId, kind);
     this.personal.delete(key); // re-added at the end: the newest
-    this.personal.set(key, { chatId, tgId, messageId, sig, until: Date.now() + PERSONAL_TTL_MS });
+    this.personal.set(key, {
+      chatId,
+      tgId,
+      messageId,
+      sig,
+      until: Date.now() + PERSONAL_TTL_MS,
+      kind,
+    });
     const inChat = [...this.personal].filter(([, p]) => p.chatId === chatId);
     for (const [k] of inChat.slice(0, -PERSONAL_MAX_PER_CHAT)) this.personal.delete(k);
   }
@@ -647,7 +708,10 @@ export class ChatBoardService implements OnModuleDestroy {
         this.personal.delete(key);
         continue;
       }
-      const v = this.boardView(b, games, p.tgId);
+      const v =
+        p.kind === 'mine'
+          ? this.boardView(b, await this.loadMyGames(p.tgId), p.tgId, true)
+          : this.boardView(b, games, p.tgId);
       if (v.sig === p.sig) continue;
       try {
         await this.editPersonalBoard(bot, p.chatId, p.tgId, p.messageId, v);
@@ -776,17 +840,47 @@ export class ChatBoardService implements OnModuleDestroy {
     });
   }
 
+  /**
+   * "My games" as a normal message, for a private chat, or the bot chat when
+   * a group can't show it to one member. Falls back to the group itself.
+   */
+  private async sendMine(bot: Bot<Context>, chatId: number, board: ChatBoard, tgId?: number) {
+    if (!tgId) return;
+    const v = this.boardView(board, await this.loadMyGames(tgId), tgId, true);
+    try {
+      await this.sendBoard(bot, chatId, v);
+    } catch (err) {
+      this.logger.warn(`my games to ${chatId} failed: ${(err as Error).message}`);
+      if (chatId !== Number(board.chatId)) {
+        await this.sendBoard(bot, Number(board.chatId), v).catch(() => undefined);
+      }
+    }
+  }
+
+  /** Upcoming games a Telegram user is in, in any city, private ones too. */
+  async loadMyGames(tgId: number): Promise<BoardGame[]> {
+    return this.queryGames({
+      status: { in: ['OPEN', 'FULL'] },
+      startAt: { gte: new Date() },
+      participants: { some: { user: { telegramId: BigInt(tgId) } } },
+    });
+  }
+
   /** Upcoming open, public games in a city with taken seats. */
   async loadGames(city: string): Promise<BoardGame[]> {
     const now = new Date();
     const aliases = expandCityFilter(city, this.config.get<string>('DEFAULT_CITY'));
+    return this.queryGames({
+      status: { in: ['OPEN', 'FULL'] },
+      isClosed: false,
+      startAt: { gte: now, lte: new Date(now.getTime() + BOARD_HORIZON_MS) },
+      venue: { city: { in: aliases } },
+    });
+  }
+
+  private async queryGames(where: Prisma.GameWhereInput): Promise<BoardGame[]> {
     const games = await this.prisma.game.findMany({
-      where: {
-        status: { in: ['OPEN', 'FULL'] },
-        isClosed: false,
-        startAt: { gte: now, lte: new Date(now.getTime() + BOARD_HORIZON_MS) },
-        venue: { city: { in: aliases } },
-      },
+      where,
       orderBy: { startAt: 'asc' },
       take: BOARD_MAX_GAMES,
       select: {
