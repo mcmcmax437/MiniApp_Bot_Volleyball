@@ -225,20 +225,6 @@
   gap: 8px;
 }
 
-.reserveBox-hint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--text-tertiary);
-}
-
-.reserveBox-note {
-  width: 100%;
-  box-sizing: border-box;
-  font-size: 16px;
-}
-
-
 /* overflow menu: square trigger (btn-icon) + small popover */
 
 .detailPlayer-menu {

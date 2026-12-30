@@ -24,8 +24,11 @@ import {
   venueMapQuery,
   cityLabel,
   JOIN_CB_PREFIX,
+  LEAVE_CB_PREFIX,
   WIDGET_JOIN_PREFIX,
+  WIDGET_LEAVE_PREFIX,
   type WidgetJoinAnswer,
+  type WidgetLeaveAnswer,
   widgetData,
   widgetHtml,
   type BoardGame,
@@ -52,6 +55,9 @@ const WRITE_ACTIONS = new Set([
   'deleteMany',
 ]);
 
+/** How long a group's "tap again to leave" stays valid. */
+const LEAVE_CONFIRM_MS = 20_000;
+
 /** Callback data: `bc:<cityIndex>:<b|w>` (b = text board, w = widget). */
 const CB_PREFIX = 'bc:';
 
@@ -68,6 +74,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly logger = new Logger(ChatBoardService.name);
   /** Last content sent per chat, to skip edits that change nothing. */
   private readonly lastSent = new Map<string, string>();
+  /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
+  private readonly leaveAsked = new Map<string, number>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
   /** Something changed while a refresh was running: do one more after it. */
@@ -119,10 +127,21 @@ export class ChatBoardService implements OnModuleDestroy {
     bot.callbackQuery(new RegExp(`^${JOIN_CB_PREFIX}(.+)$`), async (ctx) => {
       const lang = boardLang(ctx.from.language_code);
       const c = boardCopy(lang);
-      const answer = await this.joinFromChat(ctx.from, ctx.match[1], ctx.chat?.id ?? ctx.from.id);
+      const gameId = ctx.match[1];
+      if (this.confirmsLeave(ctx.from.id, gameId)) {
+        await this.answerLeave(ctx, gameId);
+        return;
+      }
+      const answer = await this.joinFromChat(ctx.from, gameId, ctx.chat?.id ?? ctx.from.id);
+      if (answer === 'already') {
+        this.askLeave(ctx.from.id, gameId);
+        await ctx
+          .answerCallbackQuery({ text: c.alreadyTapAgain, show_alert: true })
+          .catch(() => undefined);
+        return;
+      }
       const text =
         answer === 'ok' ? c.joined
-        : answer === 'already' ? c.already
         : answer === 'full' ? c.noSeats
         : answer === 'new' ? c.joinedNew
         : c.failed;
@@ -131,14 +150,33 @@ export class ChatBoardService implements OnModuleDestroy {
         .catch(() => undefined);
     });
 
+    // "Leave": at once in a private chat, after a second tap in a group.
+    bot.callbackQuery(new RegExp(`^${LEAVE_CB_PREFIX}(.+)$`), async (ctx) => {
+      const gameId = ctx.match[1];
+      if (ctx.chat?.type === 'private' || this.confirmsLeave(ctx.from.id, gameId)) {
+        await this.answerLeave(ctx, gameId);
+        return;
+      }
+      const c = boardCopy(boardLang(ctx.from.language_code));
+      const playing = await this.prisma.gameParticipant.count({
+        where: { gameId, user: { telegramId: BigInt(ctx.from.id) } },
+      });
+      if (playing) this.askLeave(ctx.from.id, gameId);
+      await ctx
+        .answerCallbackQuery({ text: playing ? c.leaveTapAgain : c.notIn, show_alert: !!playing })
+        .catch(() => undefined);
+    });
+
     // Taps inside a widget (Bot API 10.4). grammY has no type for it yet.
     bot.use(async (ctx, next) => {
       const q = (ctx.update as { widget_query?: WidgetQuery }).widget_query;
       if (!q) return next();
-      let answer: WidgetJoinAnswer = 'err';
+      let answer: WidgetJoinAnswer | WidgetLeaveAnswer = 'err';
       if (q.data?.startsWith(WIDGET_JOIN_PREFIX)) {
         const res = await this.joinFromChat(q.from, q.data.slice(WIDGET_JOIN_PREFIX.length), q.from.id);
         answer = res === 'new' ? 'ok' : res;
+      } else if (q.data?.startsWith(WIDGET_LEAVE_PREFIX)) {
+        answer = await this.leaveFromChat(q.from, q.data.slice(WIDGET_LEAVE_PREFIX.length));
       }
       const raw = bot.api.raw as unknown as Record<string, (p: object) => Promise<unknown>>;
       await raw
@@ -362,7 +400,13 @@ export class ChatBoardService implements OnModuleDestroy {
     const text = boardText({ city: b.city, lang, games });
     const svg = this.drawBoard(lang, games);
     const markup = (withSeats: boolean) => ({
-      inline_keyboard: boardKeyboard({ lang, games, appPath, withSeats }),
+      inline_keyboard: boardKeyboard({
+        lang,
+        games,
+        appPath,
+        withSeats,
+        viewerTgId: b.chatType === 'private' ? String(b.chatId) : null,
+      }),
     });
     return {
       caption: boardTitle({ city: b.city, lang }),
@@ -554,6 +598,63 @@ export class ChatBoardService implements OnModuleDestroy {
       const m = (err as Error).message ?? '';
       if (/full/i.test(m)) return 'full';
       this.logger.log(`joinFromChat(${from.id}, ${gameId}): ${m}`);
+      return 'err';
+    }
+  }
+
+  private askLeave(tgId: number, gameId: string) {
+    const now = Date.now();
+    for (const [key, until] of this.leaveAsked) if (until < now) this.leaveAsked.delete(key);
+    this.leaveAsked.set(`${tgId}:${gameId}`, now + LEAVE_CONFIRM_MS);
+  }
+
+  /** True for the second tap in time. One question confirms one leave. */
+  private confirmsLeave(tgId: number, gameId: string): boolean {
+    const key = `${tgId}:${gameId}`;
+    const until = this.leaveAsked.get(key) ?? 0;
+    this.leaveAsked.delete(key);
+    return until >= Date.now();
+  }
+
+  private async answerLeave(ctx: Context, gameId: string) {
+    if (!ctx.from) return;
+    const c = boardCopy(boardLang(ctx.from.language_code));
+    const answer = await this.leaveFromChat(ctx.from, gameId);
+    const text =
+      answer === 'left' ? c.left
+      : answer === 'notin' ? c.notIn
+      : answer === 'host' ? c.hostStays
+      : c.failed;
+    await ctx
+      .answerCallbackQuery({ text, show_alert: answer === 'host' || answer === 'err' })
+      .catch(() => undefined);
+  }
+
+  /**
+   * Leave a game from a chat button or widget. Never for the host: in
+   * GamesService.leave that cancels the game for everyone.
+   */
+  async leaveFromChat(from: TgPerson, gameId: string): Promise<WidgetLeaveAnswer> {
+    try {
+      const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) } });
+      if (!user) return 'notin';
+      if (user.isBanned) return 'err';
+      const game = await this.prisma.game.findUnique({
+        where: { id: gameId },
+        select: {
+          hostId: true,
+          status: true,
+          participants: { where: { userId: user.id }, select: { userId: true } },
+        },
+      });
+      if (!game || (game.status !== 'OPEN' && game.status !== 'FULL')) return 'err';
+      if (game.hostId === user.id) return 'host';
+      if (!game.participants.length) return 'notin';
+      const games = this.moduleRef.get(GamesService, { strict: false });
+      await games.leave(user, gameId);
+      return 'left';
+    } catch (err) {
+      this.logger.log(`leaveFromChat(${from.id}, ${gameId}): ${(err as Error).message}`);
       return 'err';
     }
   }
