@@ -211,9 +211,9 @@ export class ChatBoardService implements OnModuleDestroy {
         return;
       }
       if (old === 'left' || old === 'kicked') {
-        const lang = boardLang(ctx.from?.language_code);
-        if ('is_forum' in chat && chat.is_forum) await this.sendTopicHint(bot, chat.id, ctx.from.id, lang);
-        else await this.sendCityPicker(ctx, chat.id, lang);
+        // With topics, stay silent: an admin sends /city in the topic they want.
+        if ('is_forum' in chat && chat.is_forum) return;
+        await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
       }
     });
 
@@ -421,25 +421,6 @@ export class ChatBoardService implements OnModuleDestroy {
         disable_notification: true,
       })
       .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
-  }
-
-  /**
-   * Added to a group with topics: tell whoever added the bot where to set it up.
-   * Only they see it when Telegram allows that (the bot must be an admin).
-   */
-  private async sendTopicHint(bot: Bot<Context>, chatId: number, tgId: number, lang: BoardLang) {
-    const text = `🏐 ${boardCopy(lang).pickTopic}`;
-    try {
-      await (bot.api.raw as unknown as RawApi).sendMessage({
-        chat_id: chatId,
-        text,
-        ephemeral_message_parameters: { receiver_user_id: tgId },
-      });
-    } catch {
-      await bot.api
-        .sendMessage(chatId, text, { disable_notification: true })
-        .catch((err) => this.logger.warn(`topic hint in ${chatId} failed: ${(err as Error).message}`));
-    }
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {
