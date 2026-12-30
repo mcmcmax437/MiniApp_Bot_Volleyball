@@ -22,6 +22,7 @@ import {
 import { coverForPlayType } from '../lib/play-type';
 import { readImageAsDataUrl } from '../lib/read-image-file';
 import { CitySwitch } from '../components/CitySwitch';
+import { DateTimeField } from '../components/DateTimeField';
 import { PlaceField } from '../components/PlaceField';
 import type { Pin } from '../components/MapPicker';
 import { cityFilterFor, cityKeyOf } from '../lib/cities';
@@ -378,20 +379,15 @@ export function CreateGamePage() {
         </div>
 
         <PlaceField
-          id="address"
           city={cityKeyOf(filterCity)}
           address={venueAddress}
           pin={pin}
-          onAddress={(v) => {
-            setVenueId('');
-            setVenueAddress(v);
-          }}
           onPick={(p) => {
             setPin({ lat: p.lat, lng: p.lng });
-            // A saved place without a point just gets one.
+            setVenueAddress(p.address);
+            // A saved place without a point just gets one; otherwise it's a new place.
             if (selectedVenue && !selectedVenue.pinned) return;
             setVenueId('');
-            if (p.address) setVenueAddress(p.address);
             if (p.name && !venueName.trim()) setVenueName(p.name);
           }}
         />
@@ -454,16 +450,8 @@ export function CreateGamePage() {
         </h2>
         <div className="field-row">
           <div className="field">
-            <label className="field-label" htmlFor="start">
-              <Icon name="calendar-01" size={12} className="icon-inline" />
-              {t('create.field.start')}
-            </label>
-            <input
-              id="start"
-              type="datetime-local"
-              value={startAt}
-              onChange={(e) => setStartAt(e.target.value)}
-            />
+            <span className="field-label">{t('create.field.start')}</span>
+            <DateTimeField value={startAt} onChange={setStartAt} />
           </div>
           <div className="field">
             <span className="field-label">

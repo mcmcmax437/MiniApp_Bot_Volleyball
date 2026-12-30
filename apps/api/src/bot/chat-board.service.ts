@@ -363,7 +363,7 @@ export class ChatBoardService implements OnModuleDestroy {
       inline_keyboard: boardKeyboard({ lang, games, appPath, withSeats }),
     });
     return {
-      caption: boardTitle({ city: b.city, lang, games }),
+      caption: boardTitle({ city: b.city, lang }),
       text,
       svg,
       photoMarkup: markup(false),

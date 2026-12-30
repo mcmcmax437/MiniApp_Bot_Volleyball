@@ -135,8 +135,12 @@ export class GamesService {
     return this.findOne(game.id, me);
   }
 
-  private pinVenue(id: string, pin: { lat: number; lng: number }) {
-    return this.prisma.venue.update({ where: { id }, data: { ...pin, pinned: true } });
+  /** The address comes from the point, so it replaces whatever was typed before. */
+  private pinVenue(id: string, pin: { lat: number; lng: number }, address: string) {
+    return this.prisma.venue.update({
+      where: { id },
+      data: { ...pin, pinned: true, address: address.trim() || undefined },
+    });
   }
 
   private async resolveVenue(me: User, dto: CreateGameDto) {
@@ -156,7 +160,7 @@ export class GamesService {
       const venue = await this.prisma.venue.findUnique({ where: { id: dto.venueId } });
       if (!venue) throw new NotFoundException('Venue not found');
       if (!pin || samePoint(venue)) return venue;
-      if (canPin(venue)) return this.pinVenue(venue.id, pin);
+      if (canPin(venue)) return this.pinVenue(venue.id, pin, dto.venueAddress);
       // Someone else's place: leave it alone, this host gets their own below.
     }
 
@@ -179,7 +183,7 @@ export class GamesService {
       const same = matches.find(samePoint);
       if (same) return same;
       const open = matches.find(canPin);
-      if (open) return this.pinVenue(open.id, pin);
+      if (open) return this.pinVenue(open.id, pin, normalizedAddress);
     } else if (matches[0]) {
       return matches[0];
     }

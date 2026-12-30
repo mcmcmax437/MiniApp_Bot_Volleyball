@@ -15,6 +15,7 @@ import {
 import { useI18n } from '../i18n';
 import { Icon } from '../Icon';
 import { Modal } from '../Modal';
+import { DateTimeField } from '../components/DateTimeField';
 import { PlaceField } from '../components/PlaceField';
 import type { Pin } from '../components/MapPicker';
 import { cityKeyOf } from '../lib/cities';
@@ -153,10 +154,6 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
       !!pin &&
       (!game.venue.pinned || pin.lat !== game.venue.lat || pin.lng !== game.venue.lng);
     const addressChanged = address !== game.venue.address;
-    if (addressChanged && !pin) {
-      setError(t('map.required'));
-      return;
-    }
     if (addressChanged || pinChanged || (name && name !== game.venue.name)) {
       if (pin) {
         patch.venueLat = pin.lat;
@@ -247,16 +244,12 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
       </div>
 
       <PlaceField
-        id="edit-address"
         city={cityKeyOf(game.venue.city)}
         address={venueAddress}
         pin={pin}
-        onAddress={setVenueAddress}
         onPick={(p) => {
-          // First point for the same address: keep the host's own wording.
-          const adding = !pin && venueAddress.trim() === game.venue.address;
           setPin({ lat: p.lat, lng: p.lng });
-          if (p.address && !adding) setVenueAddress(p.address);
+          setVenueAddress(p.address);
         }}
       />
 
@@ -288,16 +281,8 @@ export function EditGameModal({ open, game, onClose, onSaved }: Props) {
       </div>
 
       <div className="field">
-        <label className="field-label" htmlFor="edit-start">
-          <Icon name="calendar-01" size={12} className="icon-inline" />
-          {t('create.field.start')}
-        </label>
-        <input
-          id="edit-start"
-          type="datetime-local"
-          value={startWall}
-          onChange={(e) => setStartWall(e.target.value)}
-        />
+        <span className="field-label">{t('create.field.start')}</span>
+        {startWall && <DateTimeField value={startWall} onChange={setStartWall} />}
       </div>
 
       <div className="field">

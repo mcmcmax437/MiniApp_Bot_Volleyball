@@ -8,40 +8,36 @@ import './MapPicker.css';
 const MapPicker = lazy(() => import('./MapPicker'));
 
 interface Props {
-  id: string;
   city: CityKey | null;
   address: string;
   pin: Pin | null;
-  onAddress: (address: string) => void;
   onPick: (place: PickedPlace) => void;
 }
 
-/** Address of a game: a point on the map plus its text, which stays editable. */
-export function PlaceField({ id, city, address, pin, onAddress, onPick }: Props) {
+/**
+ * Address of a game. It is read from the point on the map and can't be typed,
+ * so the text and the point never disagree.
+ */
+export function PlaceField({ city, address, pin, onPick }: Props) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
     <div className="field">
-      <label className="field-label" htmlFor={id}>
+      <span className="field-label">
         <Icon name="map-pin" size={12} className="icon-inline" />
         {t('create.field.venueAddress')}
-      </label>
+      </span>
+      {address && !pin && <div className="placeField-old">{address}</div>}
       <button
         type="button"
         className={`placeField-pick${pin ? ' isSet' : ''}`}
         onClick={() => setOpen(true)}
         data-analytics-label="place-open-map"
       >
-        <Icon name={pin ? 'checkmark-circle-01' : 'maps'} size={16} />
-        {t(pin ? 'map.change' : 'map.pick')}
+        <Icon name={pin ? 'map-pin' : 'maps'} size={16} />
+        <span className="placeField-text">{pin ? address : t('map.pick')}</span>
+        {pin && <span className="placeField-change">{t('map.change')}</span>}
       </button>
-      <input
-        id={id}
-        value={address}
-        maxLength={180}
-        onChange={(e) => onAddress(e.target.value)}
-        placeholder={t('create.field.venueAddressPlaceholder')}
-      />
       {open && (
         <Suspense fallback={null}>
           <MapPicker
