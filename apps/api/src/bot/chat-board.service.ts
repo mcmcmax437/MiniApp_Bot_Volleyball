@@ -211,7 +211,9 @@ export class ChatBoardService implements OnModuleDestroy {
         return;
       }
       if (old === 'left' || old === 'kicked') {
-        await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
+        const lang = boardLang(ctx.from?.language_code);
+        if ('is_forum' in chat && chat.is_forum) await this.sendTopicHint(bot, chat.id, ctx.from.id, lang);
+        else await this.sendCityPicker(ctx, chat.id, lang);
       }
     });
 
@@ -231,7 +233,8 @@ export class ChatBoardService implements OnModuleDestroy {
       else await this.postBoard(bot, board);
     });
 
-    // Admins: a fresh shared list, seen by the whole group and pinned.
+    // Admins: a fresh shared list, seen by the whole group and pinned. In a
+    // group with topics it moves to the topic the command was sent in.
     bot.command('games_all', async (ctx) => {
       const lang = boardLang(ctx.from?.language_code);
       if (!(await this.canManage(bot, ctx))) {
@@ -240,8 +243,16 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const board = await this.find(ctx.chat.id);
       if (board) {
-        await this.postBoard(bot, board);
-        await this.sendQuickKeys(bot, Number(board.chatId), board.lang as BoardLang);
+        const threadId = topicOf(ctx);
+        const moved =
+          board.threadId === threadId
+            ? board
+            : await this.prisma.chatBoard.update({
+                where: { chatId: board.chatId },
+                data: { threadId },
+              });
+        await this.postBoard(bot, moved);
+        await this.sendQuickKeys(bot, Number(board.chatId), board.lang as BoardLang, threadId);
       } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
 
@@ -358,11 +369,11 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const saved = await this.prisma.chatBoard.update({
         where: { chatId: board.chatId },
-        data: { messageId: msg.message_id },
+        data: { messageId: msg.message_id, threadId: topicOf(ctx) },
       });
       await this.renderBoard(bot, saved, await this.loadGames(saved.city));
       await this.pin(bot, chat.id, msg.message_id);
-      await this.sendQuickKeys(bot, chat.id, lang);
+      await this.sendQuickKeys(bot, chat.id, lang, topicOf(ctx));
     });
   }
 
@@ -391,20 +402,48 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /** Puts the "Games" / "My games" buttons under the chat's message field. */
-  private async sendQuickKeys(bot: Bot<Context>, chatId: number, lang: BoardLang) {
+  private async sendQuickKeys(
+    bot: Bot<Context>,
+    chatId: number,
+    lang: BoardLang,
+    threadId: number | null,
+  ) {
     await bot.api
       .sendMessage(chatId, boardCopy(lang).keysReady, {
+        ...inTopic(threadId),
         reply_markup: quickKeyboard(lang),
         disable_notification: true,
       })
       .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
   }
 
+  /**
+   * Added to a group with topics: tell whoever added the bot where to set it up.
+   * Only they see it when Telegram allows that (the bot must be an admin).
+   */
+  private async sendTopicHint(bot: Bot<Context>, chatId: number, tgId: number, lang: BoardLang) {
+    const text = `🏐 ${boardCopy(lang).pickTopic}`;
+    try {
+      await (bot.api.raw as unknown as RawApi).sendMessage({
+        chat_id: chatId,
+        text,
+        ephemeral_message_parameters: { receiver_user_id: tgId },
+      });
+    } catch {
+      await bot.api
+        .sendMessage(chatId, text, { disable_notification: true })
+        .catch((err) => this.logger.warn(`topic hint in ${chatId} failed: ${(err as Error).message}`));
+    }
+  }
+
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {
     const kb = new InlineKeyboard();
     BOARD_CITIES.forEach((c, i) => kb.text(cityLabel(c, lang), `${CB_PREFIX}${i}`));
     await ctx.api
-      .sendMessage(chatId, `🏐 ${boardCopy(lang).pickCity}`, { reply_markup: kb })
+      .sendMessage(chatId, `🏐 ${boardCopy(lang).pickCity}`, {
+        ...inTopic(topicOf(ctx)),
+        reply_markup: kb,
+      })
       .catch((err) => this.logger.warn(`city picker failed in ${chatId}: ${(err as Error).message}`));
   }
 
@@ -446,7 +485,7 @@ export class ChatBoardService implements OnModuleDestroy {
     const view = this.boardView(board, await this.loadGames(board.city));
     const chatId = Number(board.chatId);
     try {
-      const sent = await this.sendBoard(bot, chatId, view);
+      const sent = await this.sendBoard(bot, chatId, view, board.threadId);
       if (board.messageId) {
         await bot.api.unpinChatMessage(chatId, board.messageId).catch(() => undefined);
         await bot.api.deleteMessage(chatId, board.messageId).catch(() => undefined);
@@ -514,10 +553,16 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /** Photo board; text if the chat doesn't let the bot send photos. */
-  private async sendBoard(bot: Bot<Context>, chatId: number, v: BoardView) {
+  private async sendBoard(
+    bot: Bot<Context>,
+    chatId: number,
+    v: BoardView,
+    threadId: number | null,
+  ) {
     if (v.svg) {
       try {
         return await bot.api.sendPhoto(chatId, this.photo(v.svg), {
+          ...inTopic(threadId),
           caption: v.caption,
           parse_mode: 'HTML',
           show_caption_above_media: true,
@@ -528,6 +573,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
     }
     return bot.api.sendMessage(chatId, v.text, {
+      ...inTopic(threadId),
       parse_mode: 'HTML',
       link_preview_options: { is_disabled: true },
       reply_markup: v.textMarkup,
@@ -684,6 +730,7 @@ export class ChatBoardService implements OnModuleDestroy {
       const raw = bot.api.raw as unknown as RawApi;
       const common = {
         chat_id: chatId,
+        ...inTopic(topicOf(ctx)),
         parse_mode: 'HTML',
         ephemeral_message_parameters: { receiver_user_id: from.id },
         ...(commandId ? { reply_parameters: { ephemeral_message_id: commandId } } : {}),
@@ -776,6 +823,7 @@ export class ChatBoardService implements OnModuleDestroy {
     const replyTo = ctx.message?.message_id;
     try {
       const sent = await bot.api.sendMessage(chatId, c.onlyYou, {
+        ...inTopic(topicOf(ctx)),
         disable_notification: true,
         ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
         reply_markup: {
@@ -980,7 +1028,7 @@ export class ChatBoardService implements OnModuleDestroy {
   private async sendMine(bot: Bot<Context>, chatId: number, board: ChatBoard, tgId?: number) {
     if (!tgId) return;
     const v = this.boardView(board, await this.loadMyGames(tgId), tgId, true);
-    await this.sendBoard(bot, chatId, v).catch((err) =>
+    await this.sendBoard(bot, chatId, v, null).catch((err) =>
       this.logger.warn(`my games to ${chatId} failed: ${(err as Error).message}`),
     );
   }
@@ -1055,6 +1103,16 @@ function ephemeralId(ctx: Context): number | null {
 
 function personalKey(chatId: number, tgId: number, kind: PersonalKind): string {
   return `${chatId}:${tgId}:${kind}`;
+}
+
+/** The forum topic an update came from. Null: General, or a chat without topics. */
+function topicOf(ctx: Context): number | null {
+  const msg = ctx.msg;
+  return msg?.is_topic_message ? (msg.message_thread_id ?? null) : null;
+}
+
+function inTopic(threadId: number | null): { message_thread_id?: number } {
+  return threadId ? { message_thread_id: threadId } : {};
 }
 
 function isGroup(ctx: Context): boolean {
