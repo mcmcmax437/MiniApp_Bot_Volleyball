@@ -15,6 +15,7 @@ import { useI18n } from '../i18n';
 import { Icon, IconName } from '../Icon';
 import {
   defaultWallStartAt,
+  utcIsoToWallClock,
   getAppTimeZone,
   setAppTimeZone,
   wallClockToUtcIso,
@@ -469,10 +470,16 @@ export function CreateGamePage() {
                   onClick={() => setDurationHours(h)}
                   data-analytics-label={`create-duration-${h}`}
                 >
-                  {h}
+                  {t('create.duration.option', { hours: h })}
                 </button>
               ))}
             </div>
+            <p className="durationRange">
+              {t('create.duration.range', {
+                from: startAt.slice(11, 16),
+                to: utcIsoToWallClock(endAtIso, getAppTimeZone()).slice(11, 16),
+              })}
+            </p>
           </div>
         </div>
       </section>
