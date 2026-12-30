@@ -31,7 +31,15 @@ import {
 import { playerShare } from '../games/price';
 
 /** A board copy only one group member sees, in place of the shared one. */
-type PersonalBoard = { chatId: number; tgId: number; messageId: number; sig: string; until: number };
+type PersonalBoard = {
+  chatId: number;
+  tgId: number;
+  messageId: number;
+  sig: string;
+  until: number;
+};
+/** Shown in place of the shared board, or sent as an answer to /games. */
+type PersonalKind = 'swap' | 'list';
 type RawApi = Record<string, (p: object) => Promise<unknown>>;
 
 type BoardView = ReturnType<ChatBoardService['boardView']>;
@@ -69,6 +77,8 @@ const CB_PREFIX = 'bc:';
  * Group: add the bot, a group admin picks the city, the bot posts a board and
  * pins it, then keeps it up to date. Whoever
  * joins from a group gets the board with their own buttons, which only they see.
+ * /games in a group answers only its sender; admins post for everyone with
+ * /games_all.
  */
 @Injectable()
 export class ChatBoardService implements OnModuleDestroy {
@@ -77,7 +87,7 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
   private readonly leaveAsked = new Map<string, number>();
-  /** "<chat id>:<telegram id>" → that member's personal board, oldest first. */
+  /** "<chat id>:<telegram id>:<kind>" → that member's personal board, oldest first. */
   private readonly personal = new Map<string, PersonalBoard>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
@@ -194,7 +204,7 @@ export class ChatBoardService implements OnModuleDestroy {
       const lang = boardLang(ctx.from?.language_code);
       const board = await this.find(ctx.chat.id);
       const isCity = !!ctx.message?.text?.startsWith('/city');
-      if (isCity && !(await this.canSetCity(bot, ctx))) {
+      if (isCity && !(await this.canManage(bot, ctx))) {
         await ctx.reply(boardCopy(lang).adminsOnly).catch(() => undefined);
         return;
       }
@@ -202,7 +212,20 @@ export class ChatBoardService implements OnModuleDestroy {
         await this.sendCityPicker(ctx, ctx.chat.id, board ? (board.lang as BoardLang) : lang);
         return;
       }
-      await this.postBoard(bot, board);
+      if (isGroup(ctx)) await this.sendPersonalList(bot, ctx, board);
+      else await this.postBoard(bot, board);
+    });
+
+    // Admins: a fresh shared list, seen by the whole group and pinned.
+    bot.command('games_all', async (ctx) => {
+      const lang = boardLang(ctx.from?.language_code);
+      if (!(await this.canManage(bot, ctx))) {
+        await ctx.reply(boardCopy(lang).adminsOnlyPost).catch(() => undefined);
+        return;
+      }
+      const board = await this.find(ctx.chat.id);
+      if (board) await this.postBoard(bot, board);
+      else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
 
     bot.callbackQuery(/^bc:(\d+)(?::[bw])?$/, async (ctx) => {
@@ -215,7 +238,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const lang = boardLang(ctx.from.language_code);
       const existing = await this.find(chat.id);
-      if (!(await this.canSetCity(bot, ctx))) {
+      if (!(await this.canManage(bot, ctx))) {
         await ctx.answerCallbackQuery({ text: boardCopy(lang).adminsOnly, show_alert: true });
         return;
       }
@@ -249,11 +272,12 @@ export class ChatBoardService implements OnModuleDestroy {
     try {
       for (const lang of Object.keys(COMMAND_MENU) as BoardLang[]) {
         const c = COMMAND_MENU[lang];
-        const members = [{ command: 'games', description: c.games }];
-        const admins = [...members, { command: 'city', description: c.city }];
-        const personal = [
-          ...admins,
-        ];
+        const games = { command: 'games', description: c.games };
+        const city = { command: 'city', description: c.city };
+        // Ephemeral (Bot API 10.2): in a group only the sender sees the command.
+        const members = [{ ...games, is_ephemeral: true }];
+        const admins = [...members, { command: 'games_all', description: c.gamesAll }, city];
+        const personal = [games, city];
         // No language code = everyone whose language isn't listed.
         const language = lang === 'uk' ? {} : { language_code: lang };
         await bot.api.setMyCommands(members, { scope: { type: 'all_group_chats' }, ...language });
@@ -273,8 +297,11 @@ export class ChatBoardService implements OnModuleDestroy {
       .catch((err) => this.logger.warn(`city picker failed in ${chatId}: ${(err as Error).message}`));
   }
 
-  /** Groups: admins only, the first pick included. Private chat: its owner. */
-  private async canSetCity(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+  /**
+   * Who may change what the whole chat sees. Groups: admins only, the first pick
+   * included. Private chat: its owner.
+   */
+  private async canManage(bot: Bot<Context>, ctx: Context): Promise<boolean> {
     const chat = ctx.chat;
     if (!chat || !ctx.from) return false;
     if (chat.type === 'private') return true;
@@ -475,7 +502,7 @@ export class ChatBoardService implements OnModuleDestroy {
   private async showPersonalBoard(bot: Bot<Context>, ctx: Context): Promise<boolean> {
     const query = ctx.callbackQuery;
     const chat = ctx.chat;
-    if (!query || !chat || (chat.type !== 'group' && chat.type !== 'supergroup')) return false;
+    if (!query || !chat || !isGroup(ctx)) return false;
     try {
       const board = await this.find(chat.id);
       if (!board) return false;
@@ -483,8 +510,11 @@ export class ChatBoardService implements OnModuleDestroy {
       if (!v.svg) return false;
       const raw = bot.api.raw as unknown as RawApi;
       let messageId = ephemeralId(ctx);
+      let kind: PersonalKind = 'swap';
       if (messageId !== null) {
         await this.editPersonalBoard(bot, chat.id, query.from.id, messageId, v);
+        const swapped = this.personal.get(personalKey(chat.id, query.from.id, 'swap'));
+        if (swapped?.messageId !== messageId) kind = 'list';
       } else {
         const sent = (await raw.sendPhoto({
           photo: this.photo(v.svg),
@@ -499,11 +529,76 @@ export class ChatBoardService implements OnModuleDestroy {
         })) as { ephemeral_message_id?: number };
         messageId = sent.ephemeral_message_id ?? null;
       }
-      if (messageId !== null) this.trackPersonal(chat.id, query.from.id, messageId, v.sig);
+      if (messageId !== null) {
+        this.trackPersonal(chat.id, query.from.id, kind, messageId, v.sig);
+      }
       return true;
     } catch (err) {
       this.logger.warn(`personal board in ${chat.id} failed: ${(err as Error).message}`);
       return false;
+    }
+  }
+
+  /**
+   * /games in a group: the list goes only to whoever asked. Telegram lets a bot
+   * do that in answer to an ephemeral command, or any time if it is an admin.
+   * Otherwise point to the shared list, which is already in the chat.
+   */
+  private async sendPersonalList(bot: Bot<Context>, ctx: Context, board: ChatBoard) {
+    const chatId = Number(board.chatId);
+    const from = ctx.from;
+    if (!from) return;
+    const commandId = (ctx.message as { ephemeral_message_id?: number } | undefined)
+      ?.ephemeral_message_id;
+    try {
+      const v = this.boardView(board, await this.loadGames(board.city), from.id);
+      const raw = bot.api.raw as unknown as RawApi;
+      const common = {
+        chat_id: chatId,
+        parse_mode: 'HTML',
+        ephemeral_message_parameters: { receiver_user_id: from.id },
+        ...(commandId ? { reply_parameters: { ephemeral_message_id: commandId } } : {}),
+      };
+      const sent = (await (v.svg
+        ? raw.sendPhoto({
+            ...common,
+            photo: this.photo(v.svg),
+            caption: v.caption,
+            show_caption_above_media: true,
+            reply_markup: v.photoMarkup,
+          })
+        : raw.sendMessage({
+            ...common,
+            text: v.text,
+            link_preview_options: { is_disabled: true },
+            reply_markup: v.textMarkup,
+          }))) as { ephemeral_message_id?: number };
+      const previous = this.personal.get(personalKey(chatId, from.id, 'list'));
+      if (previous) {
+        await raw
+          .deleteEphemeralMessage({
+            chat_id: chatId,
+            receiver_user_id: from.id,
+            ephemeral_message_id: previous.messageId,
+          })
+          .catch(() => undefined);
+      }
+      if (v.svg && sent.ephemeral_message_id) {
+        this.trackPersonal(chatId, from.id, 'list', sent.ephemeral_message_id, v.sig);
+      }
+    } catch (err) {
+      this.logger.warn(`personal list in ${chatId} failed: ${(err as Error).message}`);
+      if (!board.messageId) {
+        await this.postBoard(bot, board);
+        return;
+      }
+      await bot.api
+        .sendMessage(chatId, boardCopy(board.lang as BoardLang).listIsHere, {
+          reply_parameters: { message_id: board.messageId },
+          disable_notification: true,
+        })
+        // The shared list was deleted: send it again.
+        .catch(() => this.postBoard(bot, board));
     }
   }
 
@@ -530,8 +625,14 @@ export class ChatBoardService implements OnModuleDestroy {
     });
   }
 
-  private trackPersonal(chatId: number, tgId: number, messageId: number, sig: string) {
-    const key = `${chatId}:${tgId}`;
+  private trackPersonal(
+    chatId: number,
+    tgId: number,
+    kind: PersonalKind,
+    messageId: number,
+    sig: string,
+  ) {
+    const key = personalKey(chatId, tgId, kind);
     this.personal.delete(key); // re-added at the end: the newest
     this.personal.set(key, { chatId, tgId, messageId, sig, until: Date.now() + PERSONAL_TTL_MS });
     const inChat = [...this.personal].filter(([, p]) => p.chatId === chatId);
@@ -727,4 +828,12 @@ export class ChatBoardService implements OnModuleDestroy {
 function ephemeralId(ctx: Context): number | null {
   const m = ctx.callbackQuery?.message as { ephemeral_message_id?: number } | undefined;
   return m?.ephemeral_message_id ?? null;
+}
+
+function personalKey(chatId: number, tgId: number, kind: PersonalKind): string {
+  return `${chatId}:${tgId}:${kind}`;
+}
+
+function isGroup(ctx: Context): boolean {
+  return ctx.chat?.type === 'group' || ctx.chat?.type === 'supergroup';
 }

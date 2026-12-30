@@ -61,6 +61,9 @@ const COPY: Record<
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
+    adminsOnlyPost: string;
+    /** Reply to the shared list when /games can't be answered privately. */
+    listIsHere: string;
     join: string;
     leave: string;
     left: string;
@@ -91,6 +94,8 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
+    adminsOnlyPost: 'Список для всіх надсилають лише адміни групи.',
+    listIsHere: 'Список ігор тут ⬆️',
     join: 'Іду',
     leave: 'Покинути',
     left: 'Готово, тебе більше немає в грі',
@@ -117,6 +122,8 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
+    adminsOnlyPost: 'Список для всех отправляют только админы группы.',
+    listIsHere: 'Список игр здесь ⬆️',
     join: 'Иду',
     leave: 'Покинуть',
     left: 'Готово, тебя больше нет в игре',
@@ -143,6 +150,8 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
+    adminsOnlyPost: 'Listę dla wszystkich mogą wysłać tylko admini grupy.',
+    listIsHere: 'Lista gier jest tutaj ⬆️',
     join: 'Gram',
     leave: 'Opuść',
     left: 'Nie jesteś już w tej grze',
@@ -169,6 +178,8 @@ const COPY: Record<
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
+    adminsOnlyPost: 'Only group admins can post the list for everyone.',
+    listIsHere: 'The list of games is here ⬆️',
     join: "I'm in",
     leave: 'Leave',
     left: 'You left the game',
@@ -189,11 +200,11 @@ export function boardCopy(lang: BoardLang) {
 }
 
 /** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
-export const COMMAND_MENU: Record<BoardLang, { games: string; city: string }> = {
-  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату' },
-  ru: { games: 'Список игр', city: 'Выбрать город для этого чата' },
-  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu' },
-  en: { games: 'List of games', city: 'Pick the city for this chat' },
+export const COMMAND_MENU: Record<BoardLang, { games: string; gamesAll: string; city: string }> = {
+  uk: { games: 'Список ігор', gamesAll: 'Список ігор для всієї групи', city: 'Вибрати місто для цього чату' },
+  ru: { games: 'Список игр', gamesAll: 'Список игр для всей группы', city: 'Выбрать город для этого чата' },
+  pl: { games: 'Lista gier', gamesAll: 'Lista gier dla całej grupy', city: 'Wybierz miasto dla tego czatu' },
+  en: { games: 'List of games', gamesAll: 'List of games for the whole group', city: 'Pick the city for this chat' },
 };
 
 const LOCALE_TAG: Record<BoardLang, string> = {
