@@ -15,6 +15,7 @@ import { useI18n } from '../i18n';
 import { Icon, IconName } from '../Icon';
 import {
   defaultWallStartAt,
+  utcIsoToWallClock,
   getAppTimeZone,
   setAppTimeZone,
   wallClockToUtcIso,
@@ -465,6 +466,7 @@ export function CreateGamePage() {
                   type="button"
                   role="radio"
                   aria-checked={durationHours === h}
+                  aria-label={t('create.duration.option', { hours: h })}
                   className={`durationChip${durationHours === h ? ' isActive' : ''}`}
                   onClick={() => setDurationHours(h)}
                   data-analytics-label={`create-duration-${h}`}
@@ -473,6 +475,12 @@ export function CreateGamePage() {
                 </button>
               ))}
             </div>
+            <p className="durationRange">
+              {t('create.duration.range', {
+                from: startAt.slice(11, 16),
+                to: utcIsoToWallClock(endAtIso, getAppTimeZone()).slice(11, 16),
+              })}
+            </p>
           </div>
         </div>
       </section>
