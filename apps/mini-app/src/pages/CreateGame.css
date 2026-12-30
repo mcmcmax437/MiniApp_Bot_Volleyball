@@ -525,6 +525,15 @@
     color var(--dur-fast) var(--ease-out);
 }
 
+/* Training: its own row under the places, because it combines with any of them. */
+.playTypePicker-training {
+  flex-direction: row;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 8px;
+}
+
 .playTypePicker-option i {
   color: var(--brand-300);
   font-size: 18px;

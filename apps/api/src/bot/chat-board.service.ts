@@ -10,14 +10,17 @@ import { TelegramSender } from './telegram-sender';
 import { GamesService } from '../games/games.service';
 import { boardPng, boardSvg } from './chat-board-image';
 
-type WidgetQuery = { id: string; from: { id: number }; data?: string };
+type TgPerson = { id: number; first_name: string; last_name?: string; username?: string };
+type WidgetQuery = { id: string; from: TgPerson; data?: string };
 import {
   BOARD_CITIES,
   boardCopy,
   boardLang,
   boardKeyboard,
+  COMMAND_MENU,
   boardText,
   boardTitle,
+  venueMapUrl,
   cityLabel,
   JOIN_CB_PREFIX,
   WIDGET_JOIN_PREFIX,
@@ -33,7 +36,7 @@ type BoardView = ReturnType<ChatBoardService['boardView']>;
 const BOARD_MAX_GAMES = 10;
 const BOARD_HORIZON_MS = 14 * 24 * 60 * 60 * 1000;
 /** Coalesce bursts of game changes into one refresh. */
-const TOUCH_DEBOUNCE_MS = 3000;
+const TOUCH_DEBOUNCE_MS = 2000;
 
 /** Writes to these models can change what a board shows. */
 const WATCHED_MODELS = new Set(['Game', 'GameParticipant', 'GameReservation', 'Venue']);
@@ -53,7 +56,7 @@ const CB_PREFIX = 'bc:';
 /**
  * Live list of upcoming games in a Telegram chat.
  *
- * Group: add the bot, a member picks the city (later changes: admins only), the bot posts a board and
+ * Group: add the bot, a group admin picks the city, the bot posts a board and
  * pins it, then keeps it up to date. `/widget` sends the same list as a
  * Telegram widget (Bot API 10.4). Telegram allows widgets in private chats
  * now and in groups on the test server only (BOT_TEST_ENV=1).
@@ -65,6 +68,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
+  /** Something changed while a refresh was running: do one more after it. */
+  private refreshAgain = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -106,19 +111,21 @@ export class ChatBoardService implements OnModuleDestroy {
   /* ------------------------------ handlers ------------------------------ */
 
   private register(bot: Bot<Context>) {
+    void this.publishCommands(bot);
+
     // "I'm in" under a game on a group board.
     bot.callbackQuery(new RegExp(`^${JOIN_CB_PREFIX}(.+)$`), async (ctx) => {
       const lang = boardLang(ctx.from.language_code);
       const c = boardCopy(lang);
-      const answer = await this.joinFromChat(ctx.from.id, ctx.match[1]);
+      const answer = await this.joinFromChat(ctx.from, ctx.match[1], ctx.chat?.id ?? ctx.from.id);
       const text =
         answer === 'ok' ? c.joined
         : answer === 'already' ? c.already
         : answer === 'full' ? c.noSeats
-        : answer === 'app' ? c.needApp
+        : answer === 'new' ? c.joinedNew
         : c.failed;
       await ctx
-        .answerCallbackQuery({ text, show_alert: answer === 'app' || answer === 'err' })
+        .answerCallbackQuery({ text, show_alert: answer === 'new' || answer === 'err' })
         .catch(() => undefined);
     });
 
@@ -128,7 +135,8 @@ export class ChatBoardService implements OnModuleDestroy {
       if (!q) return next();
       let answer: WidgetJoinAnswer = 'err';
       if (q.data?.startsWith(WIDGET_JOIN_PREFIX)) {
-        answer = await this.joinFromChat(q.from.id, q.data.slice(WIDGET_JOIN_PREFIX.length));
+        const res = await this.joinFromChat(q.from, q.data.slice(WIDGET_JOIN_PREFIX.length), q.from.id);
+        answer = res === 'new' ? 'ok' : res;
       }
       const raw = bot.api.raw as unknown as Record<string, (p: object) => Promise<unknown>>;
       await raw
@@ -154,7 +162,12 @@ export class ChatBoardService implements OnModuleDestroy {
     bot.command(['games', 'city'], async (ctx) => {
       const lang = boardLang(ctx.from?.language_code);
       const board = await this.find(ctx.chat.id);
-      if (ctx.message?.text?.startsWith('/city') || !board) {
+      const isCity = !!ctx.message?.text?.startsWith('/city');
+      if (isCity && !(await this.canSetCity(bot, ctx))) {
+        await ctx.reply(boardCopy(lang).adminsOnly).catch(() => undefined);
+        return;
+      }
+      if (isCity || !board) {
         await this.sendCityPicker(ctx, ctx.chat.id, board ? (board.lang as BoardLang) : lang, 'b');
         return;
       }
@@ -181,13 +194,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const lang = boardLang(ctx.from.language_code);
       const existing = await this.find(chat.id);
-      // First pick: any member. Changing a city already set: admins only.
-      if (
-        existing &&
-        existing.city !== city &&
-        chat.type !== 'private' &&
-        !(await this.isAdmin(bot, chat.id, ctx.from.id))
-      ) {
+      if (!(await this.canSetCity(bot, ctx))) {
         await ctx.answerCallbackQuery({ text: boardCopy(lang).adminsOnly, show_alert: true });
         return;
       }
@@ -220,6 +227,32 @@ export class ChatBoardService implements OnModuleDestroy {
     });
   }
 
+  /**
+   * Fill Telegram's "/" menu, so nobody has to type "/games@<bot>".
+   * /widget is left out of groups: Telegram doesn't show widgets there yet.
+   */
+  private async publishCommands(bot: Bot<Context>) {
+    try {
+      for (const lang of Object.keys(COMMAND_MENU) as BoardLang[]) {
+        const c = COMMAND_MENU[lang];
+        const members = [{ command: 'games', description: c.games }];
+        const admins = [...members, { command: 'city', description: c.city }];
+        const personal = [
+          ...admins,
+          { command: 'widget', description: c.widget },
+          { command: 'start', description: c.start },
+        ];
+        // No language code = everyone whose language isn't listed.
+        const language = lang === 'uk' ? {} : { language_code: lang };
+        await bot.api.setMyCommands(members, { scope: { type: 'all_group_chats' }, ...language });
+        await bot.api.setMyCommands(admins, { scope: { type: 'all_chat_administrators' }, ...language });
+        await bot.api.setMyCommands(personal, { scope: { type: 'all_private_chats' }, ...language });
+      }
+    } catch (err) {
+      this.logger.warn(`setMyCommands failed: ${(err as Error).message}`);
+    }
+  }
+
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang, mode: 'b' | 'w') {
     const kb = new InlineKeyboard();
     BOARD_CITIES.forEach((c, i) => kb.text(cityLabel(c, lang), `${CB_PREFIX}${i}:${mode}`));
@@ -228,11 +261,20 @@ export class ChatBoardService implements OnModuleDestroy {
       .catch((err) => this.logger.warn(`city picker failed in ${chatId}: ${(err as Error).message}`));
   }
 
-  private async isAdmin(bot: Bot<Context>, chatId: number, userId: number): Promise<boolean> {
+  /** Groups: admins only, the first pick included. Private chat: its owner. */
+  private async canSetCity(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+    const chat = ctx.chat;
+    if (!chat || !ctx.from) return false;
+    if (chat.type === 'private') return true;
+    // An admin who writes anonymously, as the group itself.
+    if (ctx.message?.sender_chat?.id === chat.id) return true;
+    const userId = ctx.from.id;
     try {
-      const m = await bot.api.getChatMember(chatId, userId);
-      return m.status === 'creator' || m.status === 'administrator';
-    } catch {
+      // Unlike getChatMember, works when the bot itself isn't an admin.
+      const admins = await bot.api.getChatAdministrators(chat.id);
+      return admins.some((m) => m.user.id === userId);
+    } catch (err) {
+      this.logger.warn(`admin check in ${chat.id} failed: ${(err as Error).message}`);
       return false;
     }
   }
@@ -321,7 +363,7 @@ export class ChatBoardService implements OnModuleDestroy {
       inline_keyboard: boardKeyboard({ lang, games, appPath, withSeats }),
     });
     return {
-      caption: boardTitle({ city: b.city, lang }),
+      caption: boardTitle({ city: b.city, lang, games }),
       text,
       svg,
       photoMarkup: markup(false),
@@ -375,7 +417,11 @@ export class ChatBoardService implements OnModuleDestroy {
 
   async refreshAll() {
     const bot = this.sender.getBot();
-    if (!bot || this.refreshing) return;
+    if (!bot) return;
+    if (this.refreshing) {
+      this.refreshAgain = true;
+      return;
+    }
     this.refreshing = true;
     try {
       const boards = await this.prisma.chatBoard.findMany();
@@ -390,6 +436,10 @@ export class ChatBoardService implements OnModuleDestroy {
       this.logger.warn(`refreshAll failed: ${(err as Error).message}`);
     } finally {
       this.refreshing = false;
+      if (this.refreshAgain) {
+        this.refreshAgain = false;
+        this.touch();
+      }
     }
   }
 
@@ -471,28 +521,59 @@ export class ChatBoardService implements OnModuleDestroy {
   /**
    * Join a game for a Telegram user, straight from a chat button or widget.
    * Same rules as the app (GamesService.join), plus the ban check that the
-   * HTTP route does with NotBannedGuard.
+   * HTTP route does with NotBannedGuard. Someone who never opened the app
+   * gets a profile from their Telegram name ('new').
    */
-  async joinFromChat(telegramId: number, gameId: string): Promise<WidgetJoinAnswer> {
-    const user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(telegramId) } });
-    if (!user) return 'app';
-    if (user.isBanned) return 'err';
-    const game = await this.prisma.game.findUnique({
-      where: { id: gameId },
-      select: { isClosed: true, participants: { where: { userId: user.id }, select: { userId: true } } },
-    });
-    if (!game || game.isClosed) return 'err';
-    if (game.participants.length) return 'already';
+  async joinFromChat(
+    from: TgPerson,
+    gameId: string,
+    chatId: number,
+  ): Promise<WidgetJoinAnswer | 'new'> {
     try {
+      let user = await this.prisma.user.findUnique({ where: { telegramId: BigInt(from.id) } });
+      if (user?.isBanned) return 'err';
+      const game = await this.prisma.game.findUnique({
+        where: { id: gameId },
+        select: {
+          isClosed: true,
+          status: true,
+          participants: { where: { userId: user?.id ?? '' }, select: { userId: true } },
+        },
+      });
+      if (!game || game.isClosed) return 'err';
+      if (game.participants.length) return 'already';
+      if (!user && game.status !== 'OPEN') return game.status === 'FULL' ? 'full' : 'err';
+      const isNew = !user;
+      user ??= await this.createUser(from, chatId);
       const games = this.moduleRef.get(GamesService, { strict: false });
       await games.join(user, gameId);
-      return 'ok';
+      return isNew ? 'new' : 'ok';
     } catch (err) {
       const m = (err as Error).message ?? '';
       if (/full/i.test(m)) return 'full';
-      this.logger.log(`joinFromChat(${telegramId}, ${gameId}): ${m}`);
+      this.logger.log(`joinFromChat(${from.id}, ${gameId}): ${m}`);
       return 'err';
     }
+  }
+
+  /**
+   * Same starting values as the first login (AuthService). No level and no
+   * welcomeSeenAt, so the app still offers the level picker on first open.
+   */
+  private async createUser(from: TgPerson, chatId: number) {
+    const board = await this.find(chatId);
+    return this.prisma.user.upsert({
+      where: { telegramId: BigInt(from.id) },
+      update: {},
+      create: {
+        telegramId: BigInt(from.id),
+        firstName: from.first_name,
+        lastName: from.last_name ?? null,
+        username: from.username ?? null,
+        city: board?.city ?? this.config.get<string>('DEFAULT_CITY') ?? BOARD_CITIES[0],
+        reminderOffsets: [1440, 120, 30],
+      },
+    });
   }
 
   /** Upcoming open, public games in a city with taken seats. */
@@ -516,7 +597,10 @@ export class ChatBoardService implements OnModuleDestroy {
         skillLevel: true,
         totalCost: true,
         currency: true,
-        venue: { select: { name: true } },
+        venue: {
+          select: { name: true, address: true, city: true, lat: true, lng: true, pinned: true },
+        },
+        host: { select: { firstName: true, lastName: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
       },
@@ -525,6 +609,9 @@ export class ChatBoardService implements OnModuleDestroy {
       id: g.id,
       startAt: g.startAt,
       venueName: g.venue.name,
+      address: g.venue.address,
+      mapUrl: venueMapUrl(g.venue),
+      hostName: [g.host.firstName, g.host.lastName].filter(Boolean).join(' '),
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,

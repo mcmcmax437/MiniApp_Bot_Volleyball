@@ -39,6 +39,9 @@ const C = {
   dim: '#6b6a65',
   empty: '#e9e7e1',
   accent: '#b8471f',
+  // Trainings: tinted card, so they stand out from players' own games.
+  coachCard: '#fbf1ec',
+  coachBorder: '#e9bfae',
 };
 
 /** Same colors as .skillBadge-level_N in the Mini App. */
@@ -47,7 +50,7 @@ const SKILL_COLORS = ['#6b7280', '#5b7c99', '#5a8f78', '#9a7b4a', '#9a6a52', '#8
 const WIDTH = 400;
 const SCALE = 3;
 const PAD = 10;
-const ROW = 64;
+const ROW = 98;
 const GAP = 6;
 /** Telegram crops very wide pictures, so one game still gets some height. */
 const MIN_HEIGHT = 132;
@@ -80,13 +83,25 @@ function measure(s: string, o: TextStyle): number {
 
 function fit(s: string, max: number, o: TextStyle): string {
   if (measure(s, o) <= max) return s;
-  let chars = [...s];
-  while (chars.length > 1) {
-    chars = chars.slice(0, -1);
-    const cut = `${chars.join('').trimEnd()}…`;
-    if (measure(cut, o) <= max) return cut;
+  const chars = [...s];
+  const cut = (n: number) => `${chars.slice(0, n).join('').trimEnd()}…`;
+  let lo = 0;
+  let hi = chars.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measure(cut(mid), o) <= max) lo = mid;
+    else hi = mid - 1;
   }
-  return '…';
+  return cut(lo);
+}
+
+/** Address without the venue name in front (geocoded ones start with it). */
+function address(g: BoardGame): string {
+  const name = clean(g.venueName);
+  const a = clean(g.address);
+  if (!name || !a.toLowerCase().startsWith(name.toLowerCase())) return a;
+  const rest = a.slice(name.length);
+  return rest && !/^\s*,/.test(rest) ? a : rest.replace(/^[\s,]+/, '');
 }
 
 const SYMBOLS: Record<string, string> = { UAH: '₴', PLN: 'zł', EUR: '€', USD: '$' };
@@ -104,7 +119,7 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   const left = Math.max(0, g.spotsTotal - g.occupied);
   const full = left === 0;
   const out = [
-    `<rect x="${PAD + 0.5}" y="${y + 0.5}" width="${WIDTH - PAD * 2 - 1}" height="${ROW - 1}" rx="14" fill="${C.card}" stroke="${C.border}"/>`,
+    `<rect x="${PAD + 0.5}" y="${y + 0.5}" width="${WIDTH - PAD * 2 - 1}" height="${ROW - 1}" rx="14" fill="${g.isTraining ? C.coachCard : C.card}" stroke="${g.isTraining ? C.coachBorder : C.border}"/>`,
     text(PAD + 14, y + 30, timeLabel(g.startAt, lang), {
       size: 21,
       weight: 600,
@@ -134,16 +149,29 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
     text(nameX, y + 27, fit(clean(g.venueName), room, name), { ...name, fill: full ? C.dim : C.text }),
   );
 
+  out.push(
+    text(BODY_X, y + 44, fit(address(g), RIGHT_X - BODY_X, { size: 12 }), { size: 12, fill: C.dim }),
+  );
+
+  // Who runs it: the coach of a training, or the player who set the game up.
+  const role = `${g.isTraining ? c.coach : c.host}: `;
+  const roleW = measure(`${role}|`, { size: 12 }) - measure('|', { size: 12 });
+  const host = fit(clean(g.hostName) || '…', RIGHT_X - BODY_X - roleW, { size: 12, weight: 500 });
+  out.push(
+    text(BODY_X, y + 62, role, { size: 12, fill: C.dim }),
+    text(BODY_X + roleW, y + 62, host, { size: 12, weight: 500, fill: g.isTraining ? C.accent : C.text }),
+  );
+
   // One square per seat; bigger games are scaled down, as in the app.
   const squares = Math.min(g.spotsTotal, MAX_SQUARES);
   const taken = Math.min(squares, Math.round((g.occupied / g.spotsTotal) * squares));
   for (let i = 0; i < squares; i++) {
     out.push(
-      `<rect x="${BODY_X + i * 10}" y="${y + 39}" width="8" height="8" rx="2" fill="${i < taken ? C.text : C.empty}"/>`,
+      `<rect x="${BODY_X + i * 10}" y="${y + 75}" width="8" height="8" rx="2" fill="${i < taken ? C.text : C.empty}"/>`,
     );
   }
   out.push(
-    text(BODY_X + squares * 10 + 6, y + 47, full ? c.fullLabel : c.spotsLeft(left), {
+    text(BODY_X + squares * 10 + 6, y + 83, full ? c.fullLabel : c.spotsLeft(left), {
       size: 12,
       fill: full ? C.dim : C.accent,
     }),
@@ -151,8 +179,8 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
 
   const badgeX = RIGHT_X - 26;
   out.push(
-    `<rect x="${badgeX}" y="${y + 35}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
-    text(badgeX + 13, y + 46.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
+    `<rect x="${badgeX}" y="${y + 71}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
+    text(badgeX + 13, y + 82.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
   );
   return out.join('');
 }

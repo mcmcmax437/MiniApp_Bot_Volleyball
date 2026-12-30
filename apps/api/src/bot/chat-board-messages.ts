@@ -14,6 +14,10 @@ export type BoardGame = {
   id: string;
   startAt: Date;
   venueName: string;
+  address: string;
+  /** Google Maps link to the venue. */
+  mapUrl: string;
+  hostName: string;
   occupied: number;
   spotsTotal: number;
   isTraining: boolean;
@@ -52,6 +56,8 @@ const COPY: Record<
     /** Capitalized forms for the board picture. */
     fullLabel: string;
     trainingLabel: string;
+    host: string;
+    coach: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
@@ -59,7 +65,8 @@ const COPY: Record<
     join: string;
     joined: string;
     already: string;
-    needApp: string;
+    /** Joined, and the bot created their profile. Telegram allows 200 characters. */
+    joinedNew: string;
     noSeats: string;
     failed: string;
   }
@@ -72,6 +79,8 @@ const COPY: Record<
     training: 'тренування',
     fullLabel: 'Заповнена',
     trainingLabel: 'Тренування',
+    host: 'Організатор',
+    coach: 'Тренер',
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
@@ -79,7 +88,7 @@ const COPY: Record<
     join: 'Іду',
     joined: 'Ти в грі ✓',
     already: 'Ти вже в цій грі',
-    needApp: 'Спершу відкрий VolleyBot один раз, щоб створити профіль.',
+    joinedNew: 'Ти в грі ✓ Відкрий VolleyBot, щоб вказати свій рівень і отримувати нагадування.',
     noSeats: 'Місць уже немає',
     failed: 'Не вдалося записатися. Спробуй у VolleyBot.',
   },
@@ -91,6 +100,8 @@ const COPY: Record<
     training: 'тренировка',
     fullLabel: 'Заполнена',
     trainingLabel: 'Тренировка',
+    host: 'Организатор',
+    coach: 'Тренер',
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
@@ -98,7 +109,7 @@ const COPY: Record<
     join: 'Иду',
     joined: 'Ты в игре ✓',
     already: 'Ты уже в этой игре',
-    needApp: 'Сначала открой VolleyBot один раз, чтобы создать профиль.',
+    joinedNew: 'Ты в игре ✓ Открой VolleyBot, чтобы указать свой уровень и получать напоминания.',
     noSeats: 'Мест уже нет',
     failed: 'Не удалось записаться. Попробуй в VolleyBot.',
   },
@@ -110,6 +121,8 @@ const COPY: Record<
     training: 'trening',
     fullLabel: 'Pełna',
     trainingLabel: 'Trening',
+    host: 'Organizator',
+    coach: 'Trener',
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
@@ -117,7 +130,7 @@ const COPY: Record<
     join: 'Gram',
     joined: 'Jesteś w grze ✓',
     already: 'Już jesteś w tej grze',
-    needApp: 'Najpierw otwórz VolleyBot raz, żeby założyć profil.',
+    joinedNew: 'Jesteś w grze ✓ Otwórz VolleyBot, żeby podać swój poziom i dostawać przypomnienia.',
     noSeats: 'Brak miejsc',
     failed: 'Nie udało się zapisać. Spróbuj w VolleyBot.',
   },
@@ -129,6 +142,8 @@ const COPY: Record<
     training: 'training',
     fullLabel: 'Full',
     trainingLabel: 'Training',
+    host: 'Host',
+    coach: 'Coach',
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
@@ -136,7 +151,7 @@ const COPY: Record<
     join: "I'm in",
     joined: "You're in ✓",
     already: "You're already in this game",
-    needApp: 'Open VolleyBot once first to create your profile.',
+    joinedNew: "You're in ✓ Open VolleyBot to set your level and get reminders.",
     noSeats: 'No seats left',
     failed: "Couldn't join. Try in VolleyBot.",
   },
@@ -145,6 +160,14 @@ const COPY: Record<
 export function boardCopy(lang: BoardLang) {
   return COPY[lang];
 }
+
+/** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
+export const COMMAND_MENU: Record<BoardLang, { games: string; city: string; widget: string; start: string }> = {
+  uk: { games: 'Список ігор', city: 'Вибрати місто для цього чату', widget: 'Ігри віджетом', start: 'Почати' },
+  ru: { games: 'Список игр', city: 'Выбрать город для этого чата', widget: 'Игры виджетом', start: 'Начать' },
+  pl: { games: 'Lista gier', city: 'Wybierz miasto dla tego czatu', widget: 'Gry w widżecie', start: 'Start' },
+  en: { games: 'List of games', city: 'Pick the city for this chat', widget: 'Games as a widget', start: 'Start' },
+};
 
 const LOCALE_TAG: Record<BoardLang, string> = {
   uk: 'uk-UA',
@@ -192,15 +215,40 @@ export function shortDay(date: Date, lang: BoardLang): string {
   return `${wd.charAt(0).toUpperCase()}${wd.slice(1)} ${dm}`;
 }
 
-/** Group boards show this many games as buttons. */
-export const BOARD_BUTTON_GAMES = 8;
+/** Games on a group board. More would make the picture too tall to read. */
+export const BOARD_BUTTON_GAMES = 6;
 
 /** Callback data for "I'm in" on a group board. */
 export const JOIN_CB_PREFIX = 'bj:';
 
-/** Title of the board, also the caption of its picture. */
-export function boardTitle(opts: { city: string; lang: BoardLang }): string {
-  return `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+/**
+ * Google Maps: the exact point when the host set one on the map, otherwise a
+ * search by address. Same rules as googleMapsUrl in the Mini App.
+ */
+export function venueMapUrl(v: {
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  pinned: boolean;
+}): string {
+  const query = v.pinned
+    ? `${v.lat},${v.lng}`
+    : v.address.includes(v.city)
+      ? v.address
+      : `${v.address}, ${v.city}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
+
+/** Title of the board with map links to its venues; also the picture's caption. */
+export function boardTitle(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
+  const title = `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
+  const venues = new Map(
+    opts.games.slice(0, BOARD_BUTTON_GAMES).map((g) => [g.mapUrl, g.venueName.slice(0, 60)]),
+  );
+  if (!venues.size) return title;
+  const links = [...venues].map(([url, name]) => `<a href="${esc(url)}">${esc(name)}</a>`);
+  return `${title}\n📍 ${links.join(' · ')}`;
 }
 
 /** Board without a picture. Games themselves are buttons (see boardKeyboard). */
@@ -286,7 +334,7 @@ export function widgetData(opts: {
 }
 
 /** Answers the widget understands after a join request. */
-export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'app' | 'err';
+export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'err';
 
 /**
  * Self-contained widget HTML. It has no network access: state arrives in
@@ -305,7 +353,6 @@ export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
       ok: c.joined,
       already: c.already,
       full: c.noSeats,
-      app: c.needApp,
       err: c.failed,
     },
   });

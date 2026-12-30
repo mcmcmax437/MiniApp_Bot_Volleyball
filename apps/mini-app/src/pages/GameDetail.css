@@ -493,6 +493,20 @@
   min-width: 0;
 }
 
+.detailHero-map {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.detailInfo-map {
+  text-decoration: none;
+}
+
 .detailHero-meta i {
   color: rgba(255, 255, 255, 0.7);
   flex-shrink: 0;

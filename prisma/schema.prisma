@@ -163,6 +163,9 @@ model Venue {
   address       String
   lat           Float
   lng           Float
+  /// Host chose this exact point on the map. When false, lat/lng is only a
+  /// placeholder (city center) and maps must search by address.
+  pinned        Boolean     @default(false)
   indoor        Boolean     @default(false)
   surface       String?
   // total court cost per hour, in minor currency units (e.g. cents)
