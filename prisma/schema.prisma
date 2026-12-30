@@ -521,6 +521,8 @@ model ChatBoard {
   lang            String   @default("uk") @db.VarChar(8)
   /// Text board message (pinned in groups).
   messageId       Int?
+  /// Forum topic the board lives in. Null: General, or a chat without topics.
+  threadId        Int?
   /// Widget message (Bot API 10.4 widgets).
   widgetMessageId Int?
   createdAt       DateTime @default(now())
