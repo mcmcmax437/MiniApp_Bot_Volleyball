@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
-import type { MessageEntity } from 'grammy/types';
+import type { MessageEntity, User } from 'grammy/types';
 import type { ChatBoard, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandCityFilter } from '../shared/city';
@@ -267,7 +267,7 @@ export class ChatBoardService implements OnModuleDestroy {
       } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
 
-    // Buttons under the message field. In groups they are for admins only.
+    // Buttons under the message field. In groups only a few people have them.
     bot.hears(QUICK_KEY_LABELS, async (ctx) => {
       const key = quickKeyOf(ctx.message?.text);
       const chat = ctx.chat;
@@ -282,7 +282,7 @@ export class ChatBoardService implements OnModuleDestroy {
         const tapId = ctx.message?.message_id;
         if (tapId) await ctx.api.deleteMessage(chat.id, tapId).catch(() => undefined);
         const elsewhere = inOtherTopic(ctx, board);
-        if (!(await this.canManage(bot, ctx))) {
+        if (!(await this.mayUseKeys(bot, ctx))) {
           const lang = board.lang as BoardLang;
           const removed = await this.removeQuickKeys(ctx, lang);
           if (removed && !elsewhere) await this.sendQuickKeys(ctx, lang);
@@ -422,8 +422,40 @@ export class ChatBoardService implements OnModuleDestroy {
     }
   }
 
+  /** GROUP_BUTTON_IDS: the only people with the button in groups. Empty: all admins. */
+  private keyOwnerIds(): number[] {
+    return (this.config.get<string>('GROUP_BUTTON_IDS') ?? '')
+      .split(/[\s,;]+/)
+      .map(Number)
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+  }
+
+  private async mayUseKeys(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+    const ids = this.keyOwnerIds();
+    return ids.length ? !!ctx.from && ids.includes(ctx.from.id) : this.canManage(bot, ctx);
+  }
+
+  /** Who gets the button in this group. */
+  private async keyOwners(ctx: Context, chatId: number): Promise<User[]> {
+    const ids = this.keyOwnerIds();
+    if (!ids.length) {
+      return (
+        (await ctx.api.getChatAdministrators(chatId))
+          // Naming an anonymous admin would give them away.
+          .filter((m) => !m.user.is_bot && !m.is_anonymous)
+          .map((m) => m.user)
+      );
+    }
+    const users: User[] = [];
+    for (const id of ids) {
+      const m = await ctx.api.getChatMember(chatId, id).catch(() => null);
+      if (m && m.status !== 'left' && m.status !== 'kicked') users.push(m.user);
+    }
+    return users;
+  }
+
   /**
-   * Puts the "Games" button under the message field. In a group only its admins
+   * Puts the "Games" button under the message field. In a group only its owners
    * get it: Telegram shows a selective keyboard to whoever the message mentions.
    */
   private async sendQuickKeys(ctx: Context, lang: BoardLang) {
@@ -435,13 +467,10 @@ export class ChatBoardService implements OnModuleDestroy {
     const entities: MessageEntity[] = [];
     try {
       if (group) {
-        const admins = (await ctx.api.getChatAdministrators(chat.id))
-          // Naming an anonymous admin would give them away.
-          .filter((m) => !m.user.is_bot && !m.is_anonymous)
-          .map((m) => m.user);
-        if (!admins.length) return;
+        const owners = await this.keyOwners(ctx, chat.id);
+        if (!owners.length) return;
         text = '';
-        for (const user of admins) {
+        for (const user of owners) {
           const name = user.first_name || 'Admin';
           if (text) text += ', ';
           entities.push({ type: 'text_mention', offset: text.length, length: name.length, user });
@@ -463,7 +492,7 @@ export class ChatBoardService implements OnModuleDestroy {
   /**
    * Members used to get the buttons too, and every tap notified the whole group.
    * A member's first tap on an old one takes them away from everyone in the
-   * topic, then admins get theirs back. False if that was done recently.
+   * topic, then its owners get theirs back. False if that was done recently.
    */
   private async removeQuickKeys(ctx: Context, lang: BoardLang): Promise<boolean> {
     const chat = ctx.chat;

@@ -263,7 +263,7 @@ export type QuickKey = 'games' | 'mine';
 /**
  * A button that stays under the message field, so nobody types /games. A tap
  * sends the label as a normal message; quickKeyOf() reads it back.
- * In groups that message notifies every member, so only admins get the button:
+ * In groups that message notifies every member, so only a few people get it:
  * `selective` shows it just to the people the message mentions.
  * "My games" is hidden for now, but still answered where it was sent before.
  */
