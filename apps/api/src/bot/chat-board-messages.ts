@@ -87,6 +87,11 @@ const COPY: Record<
     keysReady: string;
     mineTitle: string;
     mineEmpty: string;
+    /** Admins only, under their own list: post it for the whole group. */
+    showAll: string;
+    /** When the bot can't answer one member by itself: a button to tap. */
+    onlyYou: string;
+    show: string;
   }
 > = {
   uk: {
@@ -121,6 +126,9 @@ const COPY: Record<
     keysReady: 'Ігри та свої записи тепер можна відкрити кнопками під полем вводу ⬇️',
     mineTitle: 'Мої записи',
     mineEmpty: 'Ти ще нікуди не записаний.',
+    showAll: '📢 Показати всім',
+    onlyYou: 'Побачиш лише ти 👇',
+    show: 'Показати',
   },
   ru: {
     title: 'Игры',
@@ -154,6 +162,9 @@ const COPY: Record<
     keysReady: 'Игры и свои записи теперь можно открыть кнопками под полем ввода ⬇️',
     mineTitle: 'Мои записи',
     mineEmpty: 'Ты пока никуда не записан.',
+    showAll: '📢 Показать всем',
+    onlyYou: 'Увидишь только ты 👇',
+    show: 'Показать',
   },
   pl: {
     title: 'Gry',
@@ -187,6 +198,9 @@ const COPY: Record<
     keysReady: 'Gry i swoje zapisy otworzysz teraz przyciskami pod polem wiadomości ⬇️',
     mineTitle: 'Moje zapisy',
     mineEmpty: 'Nie jesteś jeszcze nigdzie zapisany.',
+    showAll: '📢 Pokaż wszystkim',
+    onlyYou: 'Zobaczysz tylko ty 👇',
+    show: 'Pokaż',
   },
   en: {
     title: 'Games',
@@ -220,6 +234,9 @@ const COPY: Record<
     keysReady: 'Open games and your sign-ups with the buttons under the message field ⬇️',
     mineTitle: 'My games',
     mineEmpty: "You haven't signed up for any game yet.",
+    showAll: '📢 Show everyone',
+    onlyYou: 'Only you will see it 👇',
+    show: 'Show',
   },
 };
 
