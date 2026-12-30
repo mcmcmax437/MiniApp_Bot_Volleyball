@@ -213,7 +213,7 @@ export const pl: Record<string, string> = {
   'game.copyInvite': 'Kopiuj',
   'game.copied': 'Skopiowano',
   'game.copyFailed': 'Nie udało się skopiować',
-  'create.field.trainingHint': 'Jesteś trenerem i nie zajmujesz miejsca w grze',
+  'create.field.trainingHint': 'Trenerzy nie grają 😏',
   'game.training': 'Trening',
   'game.coach': 'Trener',
   'game.shareTitleTraining': 'Trening siatkówki · {type}',

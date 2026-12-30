@@ -228,7 +228,7 @@ export const en: Record<string, string> = {
   'game.copyInvite': 'Copy',
   'game.copied': 'Copied',
   'game.copyFailed': 'Could not copy',
-  'create.field.trainingHint': "You are the coach and don't take a spot",
+  'create.field.trainingHint': "Coaches don't play 😏",
   'game.training': 'Training',
   'game.coach': 'Coach',
   'game.shareTitleTraining': 'Volleyball training · {type}',
