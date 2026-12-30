@@ -466,11 +466,12 @@ export function CreateGamePage() {
                   type="button"
                   role="radio"
                   aria-checked={durationHours === h}
+                  aria-label={t('create.duration.option', { hours: h })}
                   className={`durationChip${durationHours === h ? ' isActive' : ''}`}
                   onClick={() => setDurationHours(h)}
                   data-analytics-label={`create-duration-${h}`}
                 >
-                  {t('create.duration.option', { hours: h })}
+                  {h}
                 </button>
               ))}
             </div>
