@@ -80,6 +80,13 @@ const COPY: Record<
     joinedNew: string;
     noSeats: string;
     failed: string;
+    /** Buttons under the message field (reply keyboard). */
+    keyGames: string;
+    keyMine: string;
+    /** Sent with those buttons. */
+    keysReady: string;
+    mineTitle: string;
+    mineEmpty: string;
   }
 > = {
   uk: {
@@ -109,6 +116,11 @@ const COPY: Record<
     joinedNew: 'Ти в грі ✓ Відкрий VolleyBot, щоб вказати свій рівень і отримувати нагадування.',
     noSeats: 'Місць уже немає',
     failed: 'Не вийшло. Спробуй у VolleyBot.',
+    keyGames: '🏐 Ігри',
+    keyMine: '✅ Мої записи',
+    keysReady: 'Ігри та свої записи тепер можна відкрити кнопками під полем вводу ⬇️',
+    mineTitle: 'Мої записи',
+    mineEmpty: 'Ти ще нікуди не записаний.',
   },
   ru: {
     title: 'Игры',
@@ -137,6 +149,11 @@ const COPY: Record<
     joinedNew: 'Ты в игре ✓ Открой VolleyBot, чтобы указать свой уровень и получать напоминания.',
     noSeats: 'Мест уже нет',
     failed: 'Не получилось. Попробуй в VolleyBot.',
+    keyGames: '🏐 Игры',
+    keyMine: '✅ Мои записи',
+    keysReady: 'Игры и свои записи теперь можно открыть кнопками под полем ввода ⬇️',
+    mineTitle: 'Мои записи',
+    mineEmpty: 'Ты пока никуда не записан.',
   },
   pl: {
     title: 'Gry',
@@ -165,6 +182,11 @@ const COPY: Record<
     joinedNew: 'Jesteś w grze ✓ Otwórz VolleyBot, żeby podać swój poziom i dostawać przypomnienia.',
     noSeats: 'Brak miejsc',
     failed: 'Nie udało się. Spróbuj w VolleyBot.',
+    keyGames: '🏐 Gry',
+    keyMine: '✅ Moje zapisy',
+    keysReady: 'Gry i swoje zapisy otworzysz teraz przyciskami pod polem wiadomości ⬇️',
+    mineTitle: 'Moje zapisy',
+    mineEmpty: 'Nie jesteś jeszcze nigdzie zapisany.',
   },
   en: {
     title: 'Games',
@@ -193,12 +215,46 @@ const COPY: Record<
     joinedNew: "You're in ✓ Open VolleyBot to set your level and get reminders.",
     noSeats: 'No seats left',
     failed: "That didn't work. Try in VolleyBot.",
+    keyGames: '🏐 Games',
+    keyMine: '✅ My games',
+    keysReady: 'Open games and your sign-ups with the buttons under the message field ⬇️',
+    mineTitle: 'My games',
+    mineEmpty: "You haven't signed up for any game yet.",
   },
 };
 
 export function boardCopy(lang: BoardLang) {
   return COPY[lang];
 }
+
+export type QuickKey = 'games' | 'mine';
+
+/**
+ * Buttons that stay under a chat's message field, so nobody types /games.
+ * A tap sends the label as a normal message; quickKeyOf() reads it back.
+ */
+export function quickKeyboard(lang: BoardLang) {
+  const c = COPY[lang];
+  return {
+    keyboard: [[{ text: c.keyGames }, { text: c.keyMine }]],
+    is_persistent: true,
+    resize_keyboard: true,
+  };
+}
+
+/** Which button a message came from, in any language; null for other text. */
+export function quickKeyOf(text: string | undefined): QuickKey | null {
+  const t = text?.trim();
+  if (!t) return null;
+  for (const c of Object.values(COPY)) {
+    if (t === c.keyGames) return 'games';
+    if (t === c.keyMine) return 'mine';
+  }
+  return null;
+}
+
+/** Every button label, for matching taps. */
+export const QUICK_KEY_LABELS: string[] = Object.values(COPY).flatMap((c) => [c.keyGames, c.keyMine]);
 
 /** Descriptions for Telegram's "/" menu. Ukrainian is the default. */
 export const COMMAND_MENU: Record<BoardLang, { games: string; gamesAll: string; city: string }> = {
@@ -289,14 +345,21 @@ export function venueMapUrl(v: {
 }
 
 /** Title of the board, also the caption of its picture. */
-export function boardTitle(opts: { city: string; lang: BoardLang }): string {
+export function boardTitle(opts: { city: string; lang: BoardLang; mine?: boolean }): string {
+  if (opts.mine) return `✅ <b>${esc(COPY[opts.lang].mineTitle)}</b>`;
   return `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
 }
 
 /** Board without a picture. Games themselves are buttons (see boardKeyboard). */
-export function boardText(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
+export function boardText(opts: {
+  city: string;
+  lang: BoardLang;
+  games: BoardGame[];
+  mine?: boolean;
+}): string {
   const title = boardTitle(opts);
-  return opts.games.length ? title : `${title}\n\n${COPY[opts.lang].empty}`;
+  const empty = opts.mine ? COPY[opts.lang].mineEmpty : COPY[opts.lang].empty;
+  return opts.games.length ? title : `${title}\n\n${empty}`;
 }
 
 export type KeyboardRow = Array<

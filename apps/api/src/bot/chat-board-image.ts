@@ -197,14 +197,14 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
 }
 
 /** SVG of the board. Also serves as the "did anything change" signature. */
-export function boardSvg(opts: { lang: BoardLang; games: BoardGame[] }): string {
+export function boardSvg(opts: { lang: BoardLang; games: BoardGame[]; empty?: string }): string {
   const games = opts.games.slice(0, BOARD_BUTTON_GAMES);
   const content = games.length * ROW + Math.max(0, games.length - 1) * GAP;
   const height = Math.max(MIN_HEIGHT, content + PAD * 2);
   const top = (height - content) / 2;
   const body = games.length
     ? games.map((g, i) => row(g, top + i * (ROW + GAP), opts.lang)).join('')
-    : text(WIDTH / 2, height / 2 + 5, boardCopy(opts.lang).empty, {
+    : text(WIDTH / 2, height / 2 + 5, opts.empty ?? boardCopy(opts.lang).empty, {
         size: 16,
         weight: 500,
         fill: C.dim,
