@@ -957,16 +957,12 @@ export class ChatBoardService implements OnModuleDestroy {
     );
   }
 
-  /** Upcoming games a Telegram user is in or hosts, in any city, private ones too. */
+  /** Upcoming games a Telegram user signed up for, in any city, private ones too. */
   async loadMyGames(tgId: number): Promise<BoardGame[]> {
     return this.queryGames({
       status: { in: ['OPEN', 'FULL'] },
       startAt: { gte: new Date() },
-      // A coach hosts a training without taking a spot: still their game.
-      OR: [
-        { participants: { some: { user: { telegramId: BigInt(tgId) } } } },
-        { host: { telegramId: BigInt(tgId) } },
-      ],
+      participants: { some: { user: { telegramId: BigInt(tgId) } } },
     });
   }
 
