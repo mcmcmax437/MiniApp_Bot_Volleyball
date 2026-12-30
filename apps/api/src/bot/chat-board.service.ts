@@ -36,6 +36,10 @@ import {
 } from './chat-board-messages';
 import { playerShare } from '../games/price';
 
+/** A board copy only one group member sees, in place of the shared one. */
+type PersonalBoard = { chatId: number; tgId: number; messageId: number; sig: string; until: number };
+type RawApi = Record<string, (p: object) => Promise<unknown>>;
+
 type BoardView = ReturnType<ChatBoardService['boardView']>;
 
 const BOARD_MAX_GAMES = 10;
@@ -55,6 +59,10 @@ const WRITE_ACTIONS = new Set([
   'deleteMany',
 ]);
 
+/** Personal boards kept up to date: the newest ones per chat, for a day. */
+const PERSONAL_MAX_PER_CHAT = 30;
+const PERSONAL_TTL_MS = 24 * 60 * 60 * 1000;
+
 /** How long a group's "tap again to leave" stays valid. */
 const LEAVE_CONFIRM_MS = 20_000;
 
@@ -66,7 +74,8 @@ const CB_PREFIX = 'bc:';
  *
  * Group: add the bot, a group admin picks the city, the bot posts a board and
  * pins it, then keeps it up to date. `/widget` sends the same list as a
- * Telegram widget (Bot API 10.4). Telegram allows widgets in private chats
+ * Telegram widget (Bot API 10.4). Whoever joins from a group gets the board
+ * with their own buttons, which only they see. Telegram allows widgets in private chats
  * now and in groups on the test server only (BOT_TEST_ENV=1).
  */
 @Injectable()
@@ -76,6 +85,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
   private readonly leaveAsked = new Map<string, number>();
+  /** "<chat id>:<telegram id>" → that member's personal board, oldest first. */
+  private readonly personal = new Map<string, PersonalBoard>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
   /** Something changed while a refresh was running: do one more after it. */
@@ -129,11 +140,13 @@ export class ChatBoardService implements OnModuleDestroy {
       const c = boardCopy(lang);
       const gameId = ctx.match[1];
       if (this.confirmsLeave(ctx.from.id, gameId)) {
-        await this.answerLeave(ctx, gameId);
+        await this.answerLeave(bot, ctx, gameId);
         return;
       }
       const answer = await this.joinFromChat(ctx.from, gameId, ctx.chat?.id ?? ctx.from.id);
-      if (answer === 'already') {
+      const joined = answer === 'ok' || answer === 'new' || answer === 'already';
+      const shown = joined && (await this.showPersonalBoard(bot, ctx));
+      if (answer === 'already' && !shown) {
         this.askLeave(ctx.from.id, gameId);
         await ctx
           .answerCallbackQuery({ text: c.alreadyTapAgain, show_alert: true })
@@ -142,6 +155,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const text =
         answer === 'ok' ? c.joined
+        : answer === 'already' ? c.already
         : answer === 'full' ? c.noSeats
         : answer === 'new' ? c.joinedNew
         : c.failed;
@@ -150,11 +164,13 @@ export class ChatBoardService implements OnModuleDestroy {
         .catch(() => undefined);
     });
 
-    // "Leave": at once in a private chat, after a second tap in a group.
+    // "Leave": at once where only this person sees the button, after a second
+    // tap on a group's shared board.
     bot.callbackQuery(new RegExp(`^${LEAVE_CB_PREFIX}(.+)$`), async (ctx) => {
       const gameId = ctx.match[1];
-      if (ctx.chat?.type === 'private' || this.confirmsLeave(ctx.from.id, gameId)) {
-        await this.answerLeave(ctx, gameId);
+      const own = ctx.chat?.type === 'private' || ephemeralId(ctx) !== null;
+      if (own || this.confirmsLeave(ctx.from.id, gameId)) {
+        await this.answerLeave(bot, ctx, gameId);
         return;
       }
       const c = boardCopy(boardLang(ctx.from.language_code));
@@ -394,7 +410,8 @@ export class ChatBoardService implements OnModuleDestroy {
     return this.sender.openAppButton(boardCopy(lang).open);
   }
 
-  private boardView(b: ChatBoard, games: BoardGame[]) {
+  /** `viewer`: whose personal board it is, when not the shared one. */
+  private boardView(b: ChatBoard, games: BoardGame[], viewer?: number) {
     const lang = b.lang as BoardLang;
     const appPath = this.sender.getAppPath();
     const text = boardText({ city: b.city, lang, games });
@@ -405,7 +422,7 @@ export class ChatBoardService implements OnModuleDestroy {
         games,
         appPath,
         withSeats,
-        viewerTgId: b.chatType === 'private' ? String(b.chatId) : null,
+        viewerTgId: viewer ? String(viewer) : b.chatType === 'private' ? String(b.chatId) : null,
       }),
     });
     return {
@@ -476,6 +493,7 @@ export class ChatBoardService implements OnModuleDestroy {
         if (!byCity.has(b.city)) byCity.set(b.city, await this.loadGames(b.city));
         const games = byCity.get(b.city)!;
         if (b.messageId) await this.renderBoard(bot, b, games);
+        await this.renderPersonalBoards(bot, b, games);
         if (b.widgetMessageId) await this.renderWidget(bot, b, games);
       }
     } catch (err) {
@@ -535,6 +553,98 @@ export class ChatBoardService implements OnModuleDestroy {
       link_preview_options: { is_disabled: true },
       reply_markup: v.textMarkup,
     });
+  }
+
+  /**
+   * Group only: swap the shared board for a copy with this person's own buttons
+   * ("Leave" on their games). Ephemeral message, Bot API 10.4: the others keep
+   * seeing the shared board. False when it couldn't be shown.
+   */
+  private async showPersonalBoard(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+    const query = ctx.callbackQuery;
+    const chat = ctx.chat;
+    if (!query || !chat || (chat.type !== 'group' && chat.type !== 'supergroup')) return false;
+    try {
+      const board = await this.find(chat.id);
+      if (!board) return false;
+      const v = this.boardView(board, await this.loadGames(board.city), query.from.id);
+      if (!v.svg) return false;
+      const raw = bot.api.raw as unknown as RawApi;
+      let messageId = ephemeralId(ctx);
+      if (messageId !== null) {
+        await this.editPersonalBoard(bot, chat.id, query.from.id, messageId, v);
+      } else {
+        const sent = (await raw.sendPhoto({
+          photo: this.photo(v.svg),
+          caption: v.caption,
+          parse_mode: 'HTML',
+          show_caption_above_media: true,
+          reply_markup: v.photoMarkup,
+          ephemeral_message_parameters: {
+            callback_query_id: query.id,
+            replace_callback_query_message: true,
+          },
+        })) as { ephemeral_message_id?: number };
+        messageId = sent.ephemeral_message_id ?? null;
+      }
+      if (messageId !== null) this.trackPersonal(chat.id, query.from.id, messageId, v.sig);
+      return true;
+    } catch (err) {
+      this.logger.warn(`personal board in ${chat.id} failed: ${(err as Error).message}`);
+      return false;
+    }
+  }
+
+  private async editPersonalBoard(
+    bot: Bot<Context>,
+    chatId: number,
+    tgId: number,
+    messageId: number,
+    v: BoardView,
+  ) {
+    if (!v.svg) return;
+    await (bot.api.raw as unknown as RawApi).editEphemeralMessageMedia({
+      chat_id: chatId,
+      receiver_user_id: tgId,
+      ephemeral_message_id: messageId,
+      media: {
+        type: 'photo',
+        media: this.photo(v.svg),
+        caption: v.caption,
+        parse_mode: 'HTML',
+        show_caption_above_media: true,
+      },
+      reply_markup: v.photoMarkup,
+    });
+  }
+
+  private trackPersonal(chatId: number, tgId: number, messageId: number, sig: string) {
+    const key = `${chatId}:${tgId}`;
+    this.personal.delete(key); // re-added at the end: the newest
+    this.personal.set(key, { chatId, tgId, messageId, sig, until: Date.now() + PERSONAL_TTL_MS });
+    const inChat = [...this.personal].filter(([, p]) => p.chatId === chatId);
+    for (const [k] of inChat.slice(0, -PERSONAL_MAX_PER_CHAT)) this.personal.delete(k);
+  }
+
+  /** Keep the personal copies in step with the shared board. */
+  private async renderPersonalBoards(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
+    for (const [key, p] of [...this.personal]) {
+      if (p.chatId !== Number(b.chatId)) continue;
+      if (p.until < Date.now()) {
+        this.personal.delete(key);
+        continue;
+      }
+      const v = this.boardView(b, games, p.tgId);
+      if (v.sig === p.sig) continue;
+      try {
+        await this.editPersonalBoard(bot, p.chatId, p.tgId, p.messageId, v);
+        p.sig = v.sig;
+      } catch (err) {
+        // Too many edits at once: the rest catch up on the next refresh.
+        if ((err as { error_code?: number }).error_code === 429) return;
+        this.personal.delete(key); // closed by Telegram or by its owner
+      }
+    }
   }
 
   private async renderWidget(bot: Bot<Context>, b: ChatBoard, games: BoardGame[]) {
@@ -616,10 +726,11 @@ export class ChatBoardService implements OnModuleDestroy {
     return until >= Date.now();
   }
 
-  private async answerLeave(ctx: Context, gameId: string) {
+  private async answerLeave(bot: Bot<Context>, ctx: Context, gameId: string) {
     if (!ctx.from) return;
     const c = boardCopy(boardLang(ctx.from.language_code));
     const answer = await this.leaveFromChat(ctx.from, gameId);
+    if (answer === 'left' || answer === 'notin') await this.showPersonalBoard(bot, ctx);
     const text =
       answer === 'left' ? c.left
       : answer === 'notin' ? c.notIn
@@ -726,4 +837,10 @@ export class ChatBoardService implements OnModuleDestroy {
       playerTgIds: g.participants.map((p) => p.user.telegramId.toString()),
     }));
   }
+}
+
+/** Id of the ephemeral message a button was tapped in; null for a normal one. */
+function ephemeralId(ctx: Context): number | null {
+  const m = ctx.callbackQuery?.message as { ephemeral_message_id?: number } | undefined;
+  return m?.ephemeral_message_id ?? null;
 }
