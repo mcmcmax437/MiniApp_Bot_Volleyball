@@ -257,11 +257,11 @@ export class ChatBoardService implements OnModuleDestroy {
                 data: { threadId },
               });
         await this.postBoard(bot, moved);
-        await this.sendQuickKeys(bot, Number(board.chatId), board.lang as BoardLang, threadId);
+        await this.sendQuickKeys(ctx, board.lang as BoardLang);
       } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
 
-    // Buttons under the message field: "Games" and "My games".
+    // Buttons under the message field: "Games", and "My games" where it was sent before.
     bot.hears(QUICK_KEY_LABELS, async (ctx) => {
       const key = quickKeyOf(ctx.message?.text);
       const chat = ctx.chat;
@@ -379,7 +379,7 @@ export class ChatBoardService implements OnModuleDestroy {
       });
       await this.renderBoard(bot, saved, await this.loadGames(saved.city));
       await this.pin(bot, chat.id, msg.message_id);
-      await this.sendQuickKeys(bot, chat.id, lang, topicOf(ctx));
+      await this.sendQuickKeys(ctx, lang);
     });
   }
 
@@ -409,20 +409,27 @@ export class ChatBoardService implements OnModuleDestroy {
     }
   }
 
-  /** Puts the "Games" / "My games" buttons under the chat's message field. */
-  private async sendQuickKeys(
-    bot: Bot<Context>,
-    chatId: number,
-    lang: BoardLang,
-    threadId: number | null,
-  ) {
-    await bot.api
-      .sendMessage(chatId, boardCopy(lang).keysReady, {
-        ...inTopic(threadId),
-        reply_markup: quickKeyboard(lang),
+  /**
+   * Puts the "Games" button under the message field. In a group only the admin
+   * who sent the command gets it: Telegram shows it to whoever is mentioned.
+   */
+  private async sendQuickKeys(ctx: Context, lang: BoardLang) {
+    const chat = ctx.chat;
+    const from = ctx.from;
+    if (!chat || !from) return;
+    const group = isGroup(ctx);
+    const name = from.first_name || 'Admin';
+    const text = boardCopy(lang).keysReady;
+    await ctx.api
+      .sendMessage(chat.id, group ? `${name}, ${text[0].toLowerCase()}${text.slice(1)}` : text, {
+        ...inTopic(topicOf(ctx)),
+        ...(group
+          ? { entities: [{ type: 'text_mention' as const, offset: 0, length: name.length, user: from }] }
+          : {}),
+        reply_markup: quickKeyboard(lang, group),
         disable_notification: true,
       })
-      .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
+      .catch((err) => this.logger.warn(`quick keys in ${chat.id} failed: ${(err as Error).message}`));
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {

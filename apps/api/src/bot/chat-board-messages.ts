@@ -128,7 +128,7 @@ const COPY: Record<
     failed: 'Не вийшло. Спробуй у VolleyBot.',
     keyGames: '🏐 Ігри',
     keyMine: '✅ Мої записи',
-    keysReady: 'Ігри та свої записи тепер можна відкрити кнопками під полем вводу ⬇️',
+    keysReady: 'Ігри тепер можна відкрити кнопкою під полем вводу ⬇️',
     mineTitle: 'Мої записи',
     mineEmpty: 'Ти ще нікуди не записаний.',
     showAll: '📢 Показати всім',
@@ -165,7 +165,7 @@ const COPY: Record<
     failed: 'Не получилось. Попробуй в VolleyBot.',
     keyGames: '🏐 Игры',
     keyMine: '✅ Мои записи',
-    keysReady: 'Игры и свои записи теперь можно открыть кнопками под полем ввода ⬇️',
+    keysReady: 'Игры теперь можно открыть кнопкой под полем ввода ⬇️',
     mineTitle: 'Мои записи',
     mineEmpty: 'Ты пока никуда не записан.',
     showAll: '📢 Показать всем',
@@ -202,7 +202,7 @@ const COPY: Record<
     failed: 'Nie udało się. Spróbuj w VolleyBot.',
     keyGames: '🏐 Gry',
     keyMine: '✅ Moje zapisy',
-    keysReady: 'Gry i swoje zapisy otworzysz teraz przyciskami pod polem wiadomości ⬇️',
+    keysReady: 'Gry otworzysz teraz przyciskiem pod polem wiadomości ⬇️',
     mineTitle: 'Moje zapisy',
     mineEmpty: 'Nie jesteś jeszcze nigdzie zapisany.',
     showAll: '📢 Pokaż wszystkim',
@@ -239,7 +239,7 @@ const COPY: Record<
     failed: "That didn't work. Try in VolleyBot.",
     keyGames: '🏐 Games',
     keyMine: '✅ My games',
-    keysReady: 'Open games and your sign-ups with the buttons under the message field ⬇️',
+    keysReady: 'Open games with the button under the message field ⬇️',
     mineTitle: 'My games',
     mineEmpty: "You haven't signed up for any game yet.",
     showAll: '📢 Show everyone',
@@ -255,13 +255,16 @@ export function boardCopy(lang: BoardLang) {
 export type QuickKey = 'games' | 'mine';
 
 /**
- * Buttons that stay under a chat's message field, so nobody types /games.
+ * Button that stays under a chat's message field, so nobody types /games.
  * A tap sends the label as a normal message; quickKeyOf() reads it back.
+ * "My games" is hidden for now, but still answered where it was sent before.
+ * `selective`: only for the people the message mentions.
  */
-export function quickKeyboard(lang: BoardLang) {
+export function quickKeyboard(lang: BoardLang, selective: boolean) {
   const c = COPY[lang];
   return {
-    keyboard: [[{ text: c.keyGames }, { text: c.keyMine }]],
+    keyboard: [[{ text: c.keyGames }]],
+    selective,
     is_persistent: true,
     resize_keyboard: true,
   };
