@@ -89,7 +89,7 @@ const COPY: Record<
     keyMine: string;
     /** Sent with those buttons. */
     keysReady: string;
-    /** Group: the old buttons under the message field are gone. */
+    /** Group: members no longer have the buttons under the message field. */
     keysGone: string;
     mineTitle: string;
     mineEmpty: string;
@@ -261,15 +261,17 @@ export function boardCopy(lang: BoardLang) {
 export type QuickKey = 'games' | 'mine';
 
 /**
- * Private chat: a button that stays under the message field, so nobody types
- * /games. A tap sends the label as a normal message; quickKeyOf() reads it back.
- * Never in groups: that message would notify every member.
+ * A button that stays under the message field, so nobody types /games. A tap
+ * sends the label as a normal message; quickKeyOf() reads it back.
+ * In groups that message notifies every member, so only admins get the button:
+ * `selective` shows it just to the people the message mentions.
  * "My games" is hidden for now, but still answered where it was sent before.
  */
-export function quickKeyboard(lang: BoardLang) {
+export function quickKeyboard(lang: BoardLang, selective: boolean) {
   const c = COPY[lang];
   return {
     keyboard: [[{ text: c.keyGames }]],
+    selective,
     is_persistent: true,
     resize_keyboard: true,
   };
