@@ -78,8 +78,8 @@ const PERSONAL_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a group's "tap again to leave" stays valid. */
 const LEAVE_CONFIRM_MS = 20_000;
 
-/** Someone offline may still tap an old button: don't post about it each time. */
-const KEYS_REMOVED_MS = 60 * 60 * 1000;
+/** How long the message that takes an old button away stays in the group. */
+const KEYS_NOTICE_MS = 15_000;
 
 /** Callback data: `bc:<cityIndex>`. */
 const CB_PREFIX = 'bc:';
@@ -110,8 +110,6 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly hostsSynced = new Set<bigint>();
   /** Chat id → the last greeting sent there. */
   private readonly greetings = new Map<number, number>();
-  /** "<chat id>:<topic>" → until when not to take the old buttons away again. */
-  private readonly keysRemoved = new Map<string, number>();
   /** "<chat id>:<telegram id>:<kind>" → that member's personal board, oldest first. */
   private readonly personal = new Map<string, PersonalBoard>();
   private touchTimer: NodeJS.Timeout | null = null;
@@ -285,14 +283,11 @@ export class ChatBoardService implements OnModuleDestroy {
         // The tap is a normal message everyone sees: tidy it away (needs admin).
         const tapId = ctx.message?.message_id;
         if (tapId) await ctx.api.deleteMessage(chat.id, tapId).catch(() => undefined);
-        const elsewhere = inOtherTopic(ctx, board);
         if (!(await this.mayUseKeys(bot, ctx))) {
-          const lang = board.lang as BoardLang;
-          const removed = await this.removeQuickKeys(ctx, lang);
-          if (removed && !elsewhere) await this.sendQuickKeys(ctx, lang);
+          await this.removeQuickKeys(ctx, board.lang as BoardLang);
           return;
         }
-        if (elsewhere) return;
+        if (inOtherTopic(ctx, board)) return;
         const synced = await this.syncHosts(bot, board);
         await this.sendPersonalList(bot, ctx, synced, key === 'mine' ? 'mine' : 'list');
       } else if (key === 'mine') {
@@ -542,26 +537,26 @@ export class ChatBoardService implements OnModuleDestroy {
 
   /**
    * Members used to get the buttons too, and every tap notified the whole group.
-   * A member's first tap on an old one takes them away from everyone in the
-   * topic, then its owners get theirs back. False if that was done recently.
+   * Whoever taps an old one loses it. Telegram needs a message that mentions
+   * them for that; it goes away once their app, open right now, has seen it.
    */
-  private async removeQuickKeys(ctx: Context, lang: BoardLang): Promise<boolean> {
+  private async removeQuickKeys(ctx: Context, lang: BoardLang) {
     const chat = ctx.chat;
-    if (!chat) return false;
-    const key = `${chat.id}:${topicOf(ctx) ?? 0}`;
-    if ((this.keysRemoved.get(key) ?? 0) > Date.now()) return false;
-    this.keysRemoved.set(key, Date.now() + KEYS_REMOVED_MS);
+    const user = ctx.from;
+    if (!chat || !user) return;
+    const name = user.first_name || '👤';
     try {
-      await ctx.api.sendMessage(chat.id, boardCopy(lang).keysGone, {
+      const sent = await ctx.api.sendMessage(chat.id, `${name}, ${boardCopy(lang).keysGone}`, {
         ...inTopic(topicOf(ctx)),
-        reply_markup: { remove_keyboard: true },
+        entities: [{ type: 'text_mention', offset: 0, length: name.length, user }],
+        reply_markup: { remove_keyboard: true, selective: true },
         disable_notification: true,
       });
-      return true;
+      setTimeout(() => {
+        void ctx.api.deleteMessage(chat.id, sent.message_id).catch(() => undefined);
+      }, KEYS_NOTICE_MS).unref?.();
     } catch (err) {
-      this.keysRemoved.delete(key);
       this.logger.warn(`removing keys in ${chat.id} failed: ${(err as Error).message}`);
-      return false;
     }
   }
 

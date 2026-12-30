@@ -93,7 +93,7 @@ const COPY: Record<
     hello: (bot: string) => string;
     askGames: string;
     askTech: string;
-    /** Group: members no longer have the buttons under the message field. */
+    /** Group, after a member's name: takes their old buttons away. */
     keysGone: string;
     mineTitle: string;
     mineEmpty: string;
@@ -138,7 +138,7 @@ const COPY: Record<
     hello: (bot) => `🏐 Привіт! Я ${bot}, відповідаю за запис на тренування з волейболу.`,
     askGames: 'Створення ігор і всі питання про них',
     askTech: 'Технічні питання',
-    keysGone: 'Кнопки під полем вводу прибрано. Записатися можна у списку ігор ⬆️',
+    keysGone: 'записатися можна у списку ігор ⬆️',
     mineTitle: 'Мої записи',
     mineEmpty: 'Ти ще нікуди не записаний.',
     showAll: '📢 Показати всім',
@@ -179,7 +179,7 @@ const COPY: Record<
     hello: (bot) => `🏐 Привет! Я ${bot}, отвечаю за запись на тренировки по волейболу.`,
     askGames: 'Создание игр и все вопросы о них',
     askTech: 'Технические вопросы',
-    keysGone: 'Кнопки под полем ввода убраны. Записаться можно в списке игр ⬆️',
+    keysGone: 'записаться можно в списке игр ⬆️',
     mineTitle: 'Мои записи',
     mineEmpty: 'Ты пока никуда не записан.',
     showAll: '📢 Показать всем',
@@ -220,7 +220,7 @@ const COPY: Record<
     hello: (bot) => `🏐 Cześć! Jestem ${bot}, odpowiadam za zapisy na treningi siatkówki.`,
     askGames: 'Tworzenie gier i wszystkie pytania o nie',
     askTech: 'Pytania techniczne',
-    keysGone: 'Przyciski pod polem wiadomości zostały usunięte. Zapisy są na liście gier ⬆️',
+    keysGone: 'zapisy są na liście gier ⬆️',
     mineTitle: 'Moje zapisy',
     mineEmpty: 'Nie jesteś jeszcze nigdzie zapisany.',
     showAll: '📢 Pokaż wszystkim',
@@ -261,7 +261,7 @@ const COPY: Record<
     hello: (bot) => `🏐 Hi! I'm ${bot}, I take sign-ups for volleyball practice.`,
     askGames: 'Creating games and all questions about them',
     askTech: 'Technical questions',
-    keysGone: 'The buttons under the message field are gone. Sign up in the list of games ⬆️',
+    keysGone: 'sign up in the list of games ⬆️',
     mineTitle: 'My games',
     mineEmpty: "You haven't signed up for any game yet.",
     showAll: '📢 Show everyone',
