@@ -10,7 +10,7 @@ import type { CityKey } from '../lib/cities';
 import './MapPicker.css';
 
 export type Pin = { lat: number; lng: number };
-export type PickedPlace = Pin & { address: string | null; name: string | null };
+export type PickedPlace = Pin & { address: string; name: string | null };
 
 const CENTERS: Record<CityKey, [number, number]> = {
   waw: [52.2297, 21.0122],
@@ -20,7 +20,7 @@ const CENTERS: Record<CityKey, [number, number]> = {
 interface Props {
   city: CityKey | null;
   pin: Pin | null;
-  /** Typed address: the map starts there when there is no pin yet. */
+  /** Known address: the map starts there when there is no pin yet. */
   address: string;
   onPick: (place: PickedPlace) => void;
   onClose: () => void;
@@ -39,18 +39,18 @@ export default function MapPicker({ city, pin, address, onPick, onClose }: Props
   // The default city center is not a choice: ask to move the map first.
   const [chosen, setChosen] = useState(!!pin);
   const [busy, setBusy] = useState(false);
-  const [notFound, setNotFound] = useState(false);
+  const [note, setNote] = useState<'notFound' | 'noAddress' | null>(null);
   const center = CENTERS[city ?? 'waw'];
 
   const search = async (text: string) => {
     if (!text.trim() || busy) return;
     setBusy(true);
-    setNotFound(false);
+    setNote(null);
     const hit = await findPlace(text, { lat: center[0], lng: center[1] });
     setBusy(false);
     if (!mapRef.current) return;
     if (!hit) {
-      setNotFound(true);
+      setNote('notFound');
       return;
     }
     mapRef.current.setView([hit.lat, hit.lng], 17, { animate: false });
@@ -90,8 +90,16 @@ export default function MapPicker({ city, pin, address, onPick, onClose }: Props
     const c = map.getCenter();
     const at = { lat: Number(c.lat.toFixed(6)), lng: Number(c.lng.toFixed(6)) };
     setBusy(true);
+    setNote(null);
     const found = await placeAt(at.lat, at.lng);
-    onPick({ ...at, address: found?.address ?? null, name: found?.name ?? null });
+    if (!mapRef.current) return;
+    setBusy(false);
+    // The address always comes from the point, so without one there is no pick.
+    if (!found?.address) {
+      setNote('noAddress');
+      return;
+    }
+    onPick({ ...at, address: found.address, name: found.name });
   };
 
   return createPortal(
@@ -105,7 +113,7 @@ export default function MapPicker({ city, pin, address, onPick, onClose }: Props
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setNotFound(false);
+            setNote(null);
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
@@ -131,7 +139,7 @@ export default function MapPicker({ city, pin, address, onPick, onClose }: Props
           <path d="M18 45C18 45 34 28.5 34 17A16 16 0 0 0 2 17C2 28.5 18 45 18 45Z" fill="#c8502a" stroke="#fff" strokeWidth="2" />
           <circle cx="18" cy="17" r="6" fill="#fff" />
         </svg>
-        {notFound && <div className="mapPicker-note" role="status">{t('map.notFound')}</div>}
+        {note && <div className="mapPicker-note" role="status">{t(`map.${note}`)}</div>}
       </div>
       <div className="mapPicker-bottom">
         <button type="button" className="btn" onClick={() => void confirm()} disabled={!chosen || busy}>

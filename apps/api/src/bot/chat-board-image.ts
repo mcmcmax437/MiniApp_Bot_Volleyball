@@ -150,7 +150,7 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   );
 
   out.push(
-    text(BODY_X, y + 44, fit(address(g), RIGHT_X - BODY_X, { size: 12 }), { size: 12, fill: C.dim }),
+    text(BODY_X, y + 44, fit(address(g), RIGHT_X - BODY_X - 34, { size: 12 }), { size: 12, fill: C.dim }),
   );
 
   // Who runs it: the coach of a training, or the player who set the game up.
@@ -177,10 +177,11 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
     }),
   );
 
+  // Not in the bottom corner: Telegram prints the message time over it.
   const badgeX = RIGHT_X - 26;
   out.push(
-    `<rect x="${badgeX}" y="${y + 71}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
-    text(badgeX + 13, y + 82.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
+    `<rect x="${badgeX}" y="${y + 34}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
+    text(badgeX + 13, y + 45.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
   );
   return out.join('');
 }

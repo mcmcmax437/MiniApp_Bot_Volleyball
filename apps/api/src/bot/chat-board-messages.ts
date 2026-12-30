@@ -58,6 +58,7 @@ const COPY: Record<
     trainingLabel: string;
     host: string;
     coach: string;
+    address: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
@@ -81,6 +82,7 @@ const COPY: Record<
     trainingLabel: 'Тренування',
     host: 'Організатор',
     coach: 'Тренер',
+    address: 'Адреса',
     spotsLeft: (n) => (n === 1 ? 'Залишилось 1 місце' : `Вільних місць: ${n}`),
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
@@ -102,6 +104,7 @@ const COPY: Record<
     trainingLabel: 'Тренировка',
     host: 'Организатор',
     coach: 'Тренер',
+    address: 'Адрес',
     spotsLeft: (n) => (n === 1 ? 'Осталось 1 место' : `Свободных мест: ${n}`),
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
@@ -123,6 +126,7 @@ const COPY: Record<
     trainingLabel: 'Trening',
     host: 'Organizator',
     coach: 'Trener',
+    address: 'Adres',
     spotsLeft: (n) => (n === 1 ? 'Zostało 1 miejsce' : `Wolne miejsca: ${n}`),
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
@@ -144,6 +148,7 @@ const COPY: Record<
     trainingLabel: 'Training',
     host: 'Host',
     coach: 'Coach',
+    address: 'Address',
     spotsLeft: (n) => (n === 1 ? '1 spot left' : `${n} spots left`),
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
@@ -240,15 +245,9 @@ export function venueMapUrl(v: {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
-/** Title of the board with map links to its venues; also the picture's caption. */
-export function boardTitle(opts: { city: string; lang: BoardLang; games: BoardGame[] }): string {
-  const title = `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
-  const venues = new Map(
-    opts.games.slice(0, BOARD_BUTTON_GAMES).map((g) => [g.mapUrl, g.venueName.slice(0, 60)]),
-  );
-  if (!venues.size) return title;
-  const links = [...venues].map(([url, name]) => `<a href="${esc(url)}">${esc(name)}</a>`);
-  return `${title}\n📍 ${links.join(' · ')}`;
+/** Title of the board, also the caption of its picture. */
+export function boardTitle(opts: { city: string; lang: BoardLang }): string {
+  return `🏐 <b>${COPY[opts.lang].title} · ${esc(cityLabel(opts.city, opts.lang))}</b>`;
 }
 
 /** Board without a picture. Games themselves are buttons (see boardKeyboard). */
@@ -262,8 +261,8 @@ export type KeyboardRow = Array<
 >;
 
 /**
- * One row per game: the game itself (opens it in the Mini App) and
- * "I'm in" (joins right from the chat). Last row opens the app.
+ * One row per game: the game itself (opens it in the Mini App), its address
+ * (Google Maps) and "I'm in" (joins right from the chat). Last row opens the app.
  */
 export function boardKeyboard(opts: {
   lang: BoardLang;
@@ -279,8 +278,13 @@ export function boardKeyboard(opts: {
   if (opts.appPath) {
     for (const g of opts.games.slice(0, BOARD_BUTTON_GAMES)) {
       const venue = g.venueName.length > 18 ? `${g.venueName.slice(0, 17)}…` : g.venueName;
-      const label = `${shortDay(g.startAt, lang)} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
-      const row: KeyboardRow = [{ text: label, url: gameLink(opts.appPath, g.id) }];
+      const day = fmt(g.startAt, lang, { day: '2-digit', month: '2-digit' });
+      // Three buttons share the row, so the date and time go first: the end gets cut.
+      const label = `${day} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
+      const row: KeyboardRow = [
+        { text: label, url: gameLink(opts.appPath, g.id) },
+        { text: c.address, url: g.mapUrl },
+      ];
       if (g.occupied < g.spotsTotal) {
         row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
       }
