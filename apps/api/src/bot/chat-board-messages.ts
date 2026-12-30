@@ -60,13 +60,21 @@ const COPY: Record<
     trainingLabel: string;
     host: string;
     coach: string;
-    /** Button that opens the venue in Google Maps. */
+    /** Name of the map button (it shows an icon). */
     place: string;
     spotsLeft: (n: number) => string;
     open: string;
     adminsOnly: string;
     widgetsUnsupported: string;
     join: string;
+    leave: string;
+    left: string;
+    /** Group buttons look the same to everyone, so leaving takes a second tap. */
+    alreadyTapAgain: string;
+    leaveTapAgain: string;
+    notIn: string;
+    /** The host leaving would cancel the game, so chats don't allow it. */
+    hostStays: string;
     joined: string;
     already: string;
     /** Joined, and the bot created their profile. Telegram allows 200 characters. */
@@ -91,11 +99,17 @@ const COPY: Record<
     adminsOnly: 'Місто змінюють лише адміни групи.',
     widgetsUnsupported: 'Telegram поки не підтримує віджети в цьому чаті.',
     join: 'Іду',
+    leave: 'Покинути',
+    left: 'Готово, тебе більше немає в грі',
+    alreadyTapAgain: 'Ти вже в цій грі. Щоб покинути її, натисни ще раз.',
+    leaveTapAgain: 'Точно покинути гру? Натисни ще раз.',
+    notIn: 'Тебе немає в цій грі',
+    hostStays: 'Ти організатор. Скасувати гру можна у VolleyBot.',
     joined: 'Ти в грі ✓',
     already: 'Ти вже в цій грі',
     joinedNew: 'Ти в грі ✓ Відкрий VolleyBot, щоб вказати свій рівень і отримувати нагадування.',
     noSeats: 'Місць уже немає',
-    failed: 'Не вдалося записатися. Спробуй у VolleyBot.',
+    failed: 'Не вийшло. Спробуй у VolleyBot.',
   },
   ru: {
     title: 'Игры',
@@ -113,11 +127,17 @@ const COPY: Record<
     adminsOnly: 'Город меняют только админы группы.',
     widgetsUnsupported: 'Telegram пока не поддерживает виджеты в этом чате.',
     join: 'Иду',
+    leave: 'Покинуть',
+    left: 'Готово, тебя больше нет в игре',
+    alreadyTapAgain: 'Ты уже в этой игре. Чтобы выйти, нажми ещё раз.',
+    leaveTapAgain: 'Точно выйти из игры? Нажми ещё раз.',
+    notIn: 'Тебя нет в этой игре',
+    hostStays: 'Ты организатор. Отменить игру можно в VolleyBot.',
     joined: 'Ты в игре ✓',
     already: 'Ты уже в этой игре',
     joinedNew: 'Ты в игре ✓ Открой VolleyBot, чтобы указать свой уровень и получать напоминания.',
     noSeats: 'Мест уже нет',
-    failed: 'Не удалось записаться. Попробуй в VolleyBot.',
+    failed: 'Не получилось. Попробуй в VolleyBot.',
   },
   pl: {
     title: 'Gry',
@@ -135,11 +155,17 @@ const COPY: Record<
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
     widgetsUnsupported: 'Telegram nie obsługuje jeszcze widżetów na tym czacie.',
     join: 'Gram',
+    leave: 'Opuść',
+    left: 'Nie jesteś już w tej grze',
+    alreadyTapAgain: 'Już jesteś w tej grze. Aby ją opuścić, naciśnij jeszcze raz.',
+    leaveTapAgain: 'Na pewno opuścić grę? Naciśnij jeszcze raz.',
+    notIn: 'Nie ma Cię w tej grze',
+    hostStays: 'Jesteś organizatorem. Grę możesz odwołać w VolleyBot.',
     joined: 'Jesteś w grze ✓',
     already: 'Już jesteś w tej grze',
     joinedNew: 'Jesteś w grze ✓ Otwórz VolleyBot, żeby podać swój poziom i dostawać przypomnienia.',
     noSeats: 'Brak miejsc',
-    failed: 'Nie udało się zapisać. Spróbuj w VolleyBot.',
+    failed: 'Nie udało się. Spróbuj w VolleyBot.',
   },
   en: {
     title: 'Games',
@@ -157,11 +183,17 @@ const COPY: Record<
     adminsOnly: 'Only group admins can change the city.',
     widgetsUnsupported: 'Telegram does not support widgets in this chat yet.',
     join: "I'm in",
+    leave: 'Leave',
+    left: 'You left the game',
+    alreadyTapAgain: "You're already in this game. Tap again to leave it.",
+    leaveTapAgain: 'Leave this game? Tap again.',
+    notIn: "You're not in this game",
+    hostStays: "You're the host. Cancel the game in VolleyBot.",
     joined: "You're in ✓",
     already: "You're already in this game",
     joinedNew: "You're in ✓ Open VolleyBot to set your level and get reminders.",
     noSeats: 'No seats left',
-    failed: "Couldn't join. Try in VolleyBot.",
+    failed: "That didn't work. Try in VolleyBot.",
   },
 };
 
@@ -228,6 +260,9 @@ export const BOARD_BUTTON_GAMES = 6;
 
 /** Callback data for "I'm in" on a group board. */
 export const JOIN_CB_PREFIX = 'bj:';
+/** Callback data for "Leave". */
+export const LEAVE_CB_PREFIX = 'bl:';
+const MAP_ICON = '🗺️';
 
 /**
  * Google Maps: the exact point when the host set one on the map, otherwise a
@@ -268,6 +303,9 @@ export type KeyboardRow = Array<
 /**
  * One row per game: the game itself (opens it in the Mini App), its address
  * (Google Maps) and "I'm in" (joins right from the chat). Last row opens the app.
+ * In a private chat a game the viewer is in gets "Leave" instead. A group shows
+ * one keyboard to everyone: "I'm in" also leaves there, and a full game, which
+ * nobody can join, gets "Leave".
  */
 export function boardKeyboard(opts: {
   lang: BoardLang;
@@ -276,6 +314,8 @@ export function boardKeyboard(opts: {
   appPath: string | null;
   /** The picture already shows seats, so its buttons leave them out. */
   withSeats: boolean;
+  /** Set in private chats only. */
+  viewerTgId?: string | null;
 }): KeyboardRow[] {
   const { lang } = opts;
   const c = COPY[lang];
@@ -288,11 +328,12 @@ export function boardKeyboard(opts: {
       const label = `${day} ${timeLabel(g.startAt, lang)} · ${venue}${opts.withSeats ? ` · ${seats(g, lang)}` : ''}`;
       const row: KeyboardRow = [
         { text: label, url: gameLink(opts.appPath, g.id) },
-        { text: c.place, url: g.mapUrl },
+        { text: MAP_ICON, url: g.mapUrl },
       ];
-      if (g.occupied < g.spotsTotal) {
-        row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
-      }
+      const full = g.occupied >= g.spotsTotal;
+      const mine = opts.viewerTgId ? g.playerTgIds.includes(opts.viewerTgId) : full;
+      if (mine) row.push({ text: c.leave, callback_data: `${LEAVE_CB_PREFIX}${g.id}` });
+      else if (!full) row.push({ text: c.join, callback_data: `${JOIN_CB_PREFIX}${g.id}` });
       rows.push(row);
     }
     rows.push([{ text: c.open, url: `https://t.me/${opts.appPath}` }]);
@@ -311,6 +352,8 @@ const WIDGET_URL_LIMIT = 256; // Telegram refuses longer links in a widget
 
 /** Widget request: `j:<gameId>` = join that game. */
 export const WIDGET_JOIN_PREFIX = 'j:';
+/** `l:<gameId>` = leave it. */
+export const WIDGET_LEAVE_PREFIX = 'l:';
 
 /** Drops the address's last parts (country, city) until the link is short enough. */
 function widgetMapQuery(query: string): string {
@@ -358,13 +401,14 @@ export function widgetData(opts: {
   return JSON.stringify({ t: title, g: [] });
 }
 
-/** Answers the widget understands after a join request. */
+/** Answers the widget understands after a join or leave request. */
 export type WidgetJoinAnswer = 'ok' | 'already' | 'full' | 'err';
+export type WidgetLeaveAnswer = 'left' | 'notin' | 'host' | 'err';
 
 /**
  * Self-contained widget HTML. It has no network access: state arrives in
  * chatData (updated by the bot). Tapping a game opens it in the Mini App;
- * "Place" opens Google Maps, "I'm in" asks the bot to join and shows the answer.
+ * The map icon opens Google Maps, "I'm in" / "Leave" ask the bot and show the answer.
  */
 export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
   const c = COPY[opts.lang];
@@ -374,12 +418,16 @@ export function widgetHtml(opts: { lang: BoardLang; appPath: string }): string {
     f: c.full,
     tr: c.training,
     j: c.join,
+    q: c.leave,
     p: c.place,
     g: MAP_URL,
     m: {
       ok: c.joined,
       already: c.already,
       full: c.noSeats,
+      left: c.left,
+      notin: c.notIn,
+      host: c.hostStays,
       err: c.failed,
     },
   });
@@ -398,7 +446,8 @@ button{border:0;background:none;color:inherit;font:inherit;padding:0}
 .j{font-size:13px;font-weight:600;padding:5px 11px;border-radius:14px;background:#c8502a;color:#fff}
 .j[disabled]{opacity:.5}
 .p{font-size:13px;font-weight:600;padding:4px 10px;border-radius:14px;border:1px solid rgba(127,127,127,.4)}
-.y{font-size:13px;font-weight:600;color:#c8502a;padding:5px 4px}
+.p[disabled]{opacity:.5}
+.p svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
 .x .v,.x .t{opacity:.55}
 .n{color:var(--tg-theme-hint-color,#8a8178)}
 #m{margin-top:6px;font-size:12px;color:var(--tg-theme-hint-color,#8a8178);min-height:15px}
@@ -408,12 +457,19 @@ button{border:0;background:none;color:inherit;font:inherit;padding:0}
 var W=window.TelegramWidget,L=${L};
 function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function say(k){document.getElementById('m').textContent=L.m[k]||L.m.err}
-function join(r,b){b.disabled=true;W.request('${WIDGET_JOIN_PREFIX}'+r[0]).then(function(a){
-var k=String(a&&a.result!=null?a.result:a);say(k);
-if(k==='ok'||k==='already'){var y=el('span','y','\\u2713');b.replaceWith(y);if(W.HapticFeedback)W.HapticFeedback.notificationOccurred('success')}else b.disabled=false
-},function(){say('err');b.disabled=false})}
+function ask(q,r,b){b.disabled=true;W.request(q+r[0]).then(function(a){
+var k=String(a&&a.result!=null?a.result:a);
+if(k==='ok'){r[7]=1;r[4]++}else if(k==='already')r[7]=1;else if(k==='left'){r[7]=0;r[4]--}else if(k==='notin')r[7]=0;else b.disabled=false;
+if(k==='ok'||k==='left'){if(W.HapticFeedback)W.HapticFeedback.notificationOccurred('success')}
+say(k);show()},function(){say('err');b.disabled=false})}
+function map(r){var p=el('button','p');p.setAttribute('aria-label',L.p);
+p.innerHTML='<svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>';
+p.addEventListener('click',function(){W.openLink(L.g+encodeURIComponent(r[8]))});return p}
+var s={t:'VolleyBot',g:[]};
 function draw(){
-var s={t:'VolleyBot',g:[]};try{s=JSON.parse(W.chatData)||s}catch(e){}
+try{s=JSON.parse(W.chatData)||s}catch(e){}
+show()}
+function show(){
 document.getElementById('h').textContent='\\u{1F3D0} '+s.t;
 var l=document.getElementById('l');l.textContent='';
 if(!s.g||!s.g.length){l.appendChild(el('div','n',L.e));return}
@@ -426,9 +482,8 @@ var v=el('div','v');v.appendChild(el('div','',r[3]));
 v.appendChild(el('div','s',(full?L.f:r[4]+'/'+r[5])+(r[6]?' \\u00b7 '+L.tr:'')));o.appendChild(v);
 o.addEventListener('click',function(){W.openTelegramLink('https://t.me/'+L.u+'?startapp=g_'+encodeURIComponent(r[0]))});
 row.appendChild(o);
-if(r[8]){var p=el('button','p',L.p);p.addEventListener('click',function(){W.openLink(L.g+encodeURIComponent(r[8]))});row.appendChild(p)}
-if(r[7])row.appendChild(el('span','y','\\u2713'));
-else if(!full){var b=el('button','j',L.j);b.addEventListener('click',function(){join(r,b)});row.appendChild(b)}
+if(r[8])row.appendChild(map(r));
+if(r[7]||!full){var b=el('button',r[7]?'p':'j',r[7]?L.q:L.j);b.addEventListener('click',function(){ask(r[7]?'${WIDGET_LEAVE_PREFIX}':'${WIDGET_JOIN_PREFIX}',r,b)});row.appendChild(b)}
 l.appendChild(row)})}
 if(W){W.onEvent('chatDataChanged',draw);draw();W.ready()}
 </script>`;

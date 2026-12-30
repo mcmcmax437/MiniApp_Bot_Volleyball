@@ -335,12 +335,10 @@ export function GameDetailPage() {
     () => api.getGameWaitlist(id!),
     { enabled: !!id && isAdmin },
   );
-  const [reserveNote, setReserveNote] = useState('');
   const addReserveMut = useMutation(
-    () => api.addGameReservation(id!, reserveNote.trim() || undefined),
+    () => api.addGameReservation(id!),
     {
       onSuccess: () => {
-        setReserveNote('');
         qc.invalidateQueries(['game', id]);
         qc.invalidateQueries(['games']);
         qc.invalidateQueries(['game-reservations', id]);
@@ -863,15 +861,6 @@ export function GameDetailPage() {
 
           {canReserve && !isClosed && (
             <div className="reserveBox">
-              <p className="reserveBox-hint">{t('game.reserveHint')}</p>
-              <input
-                className="reserveBox-note"
-                value={reserveNote}
-                maxLength={80}
-                placeholder={t('game.reserveNotePlaceholder')}
-                onChange={(e) => setReserveNote(e.target.value)}
-                aria-label={t('game.reserveNote')}
-              />
               <button
                 type="button"
                 className="btn btn-sm"
