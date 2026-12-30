@@ -384,7 +384,8 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /**
-   * Fill Telegram's "/" menu, so nobody has to type "/games@<bot>".
+   * Fill Telegram's "/" menu, so nobody has to type "/games@<bot>". In groups
+   * only admins get one. Telegram has no menu per topic: they see it in all.
    */
   private async publishCommands(bot: Bot<Context>) {
     try {
@@ -393,12 +394,13 @@ export class ChatBoardService implements OnModuleDestroy {
         const games = { command: 'games', description: c.games };
         const city = { command: 'city', description: c.city };
         // Ephemeral (Bot API 10.2): in a group only the sender sees the command.
-        const members = [{ ...games, is_ephemeral: true }];
-        const admins = [...members, { command: 'games_all', description: c.gamesAll }, city];
+        const admins = [{ ...games, is_ephemeral: true }, { command: 'games_all', description: c.gamesAll }, city];
         const personal = [games, city];
         // No language code = everyone whose language isn't listed.
         const language = lang === 'uk' ? {} : { language_code: lang };
-        await bot.api.setMyCommands(members, { scope: { type: 'all_group_chats' }, ...language });
+        // Members: none. Without a list of their own they'd get the default one.
+        await bot.api.deleteMyCommands({ scope: { type: 'all_group_chats' }, ...language });
+        await bot.api.deleteMyCommands({ scope: { type: 'default' }, ...language });
         await bot.api.setMyCommands(admins, { scope: { type: 'all_chat_administrators' }, ...language });
         await bot.api.setMyCommands(personal, { scope: { type: 'all_private_chats' }, ...language });
       }
