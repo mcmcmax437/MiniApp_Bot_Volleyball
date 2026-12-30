@@ -65,6 +65,8 @@ const COPY: Record<
     open: string;
     adminsOnly: string;
     adminsOnlyPost: string;
+    /** "Show everyone" tapped by someone who may not. */
+    announceOnly: string;
     /** Reply to the shared list when /games can't be answered privately. */
     listIsHere: string;
     join: string;
@@ -91,7 +93,7 @@ const COPY: Record<
     keysReady: string;
     mineTitle: string;
     mineEmpty: string;
-    /** Admins only, under their own list: post it for the whole group. */
+    /** Admins and game hosts, under their own list: post it for the whole group. */
     showAll: string;
     /** When the bot can't answer one member by itself: a button to tap. */
     onlyYou: string;
@@ -112,6 +114,7 @@ const COPY: Record<
     open: 'Відкрити VolleyBot',
     adminsOnly: 'Місто змінюють лише адміни групи.',
     adminsOnlyPost: 'Список для всіх надсилають лише адміни групи.',
+    announceOnly: 'Показати всім можуть адміни групи та організатори ігор.',
     listIsHere: 'Список ігор тут ⬆️',
     join: 'Іду',
     leave: 'Покинути',
@@ -149,6 +152,7 @@ const COPY: Record<
     open: 'Открыть VolleyBot',
     adminsOnly: 'Город меняют только админы группы.',
     adminsOnlyPost: 'Список для всех отправляют только админы группы.',
+    announceOnly: 'Показать всем могут админы группы и организаторы игр.',
     listIsHere: 'Список игр здесь ⬆️',
     join: 'Иду',
     leave: 'Покинуть',
@@ -186,6 +190,7 @@ const COPY: Record<
     open: 'Otwórz VolleyBot',
     adminsOnly: 'Miasto mogą zmienić tylko admini grupy.',
     adminsOnlyPost: 'Listę dla wszystkich mogą wysłać tylko admini grupy.',
+    announceOnly: 'Pokazać wszystkim mogą admini grupy i organizatorzy gier.',
     listIsHere: 'Lista gier jest tutaj ⬆️',
     join: 'Gram',
     leave: 'Opuść',
@@ -223,6 +228,7 @@ const COPY: Record<
     open: 'Open VolleyBot',
     adminsOnly: 'Only group admins can change the city.',
     adminsOnlyPost: 'Only group admins can post the list for everyone.',
+    announceOnly: 'Group admins and game hosts can show it to everyone.',
     listIsHere: 'The list of games is here ⬆️',
     join: "I'm in",
     leave: 'Leave',

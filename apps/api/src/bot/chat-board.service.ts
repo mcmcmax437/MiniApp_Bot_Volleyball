@@ -85,6 +85,8 @@ const SHOW_ALL_CB = 'ba';
 const SHOW_ME_CB = 'bs:';
 /** That prompt is for one tap: removed after this long. */
 const PROMPT_TTL_MS = 60_000;
+/** "Show everyone" posts at most once a minute per chat. */
+const ANNOUNCE_COOLDOWN_MS = 60_000;
 
 /**
  * Live list of upcoming games in a Telegram chat.
@@ -104,6 +106,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly leaveAsked = new Map<string, number>();
   /** "<chat id>:<telegram id>:<kind>" → that member's personal board, oldest first. */
   private readonly personal = new Map<string, PersonalBoard>();
+  /** Chat id → when "Show everyone" last posted there. */
+  private readonly announcedAt = new Map<number, number>();
   private touchTimer: NodeJS.Timeout | null = null;
   private refreshing = false;
   /** Something changed while a refresh was running: do one more after it. */
@@ -314,15 +318,19 @@ export class ChatBoardService implements OnModuleDestroy {
     bot.callbackQuery(SHOW_ALL_CB, async (ctx) => {
       const chat = ctx.chat;
       const lang = boardLang(ctx.from.language_code);
-      if (!chat || !(await this.canManage(bot, ctx))) {
+      const board = chat ? await this.find(chat.id) : null;
+      if (!chat || !board || !(await this.canAnnounce(bot, ctx, board))) {
         await ctx
-          .answerCallbackQuery({ text: boardCopy(lang).adminsOnlyPost, show_alert: true })
+          .answerCallbackQuery({ text: boardCopy(lang).announceOnly, show_alert: true })
           .catch(() => undefined);
         return;
       }
       await ctx.answerCallbackQuery().catch(() => undefined);
-      const board = await this.find(chat.id);
-      if (board) await this.postBoard(bot, board);
+      // One post per chat a minute, however many people tap at once.
+      const last = this.announcedAt.get(chat.id) ?? 0;
+      if (Date.now() - last < ANNOUNCE_COOLDOWN_MS) return;
+      this.announcedAt.set(chat.id, Date.now());
+      await this.postBoard(bot, board);
     });
 
     bot.callbackQuery(/^bc:(\d+)(?::[bw])?$/, async (ctx) => {
@@ -712,11 +720,29 @@ export class ChatBoardService implements OnModuleDestroy {
   /** The list one member sees: an admin's city list also gets "Show everyone". */
   private async personalView(bot: Bot<Context>, ctx: Context, board: ChatBoard, kind: 'list' | 'mine') {
     const tgId = ctx.from!.id;
+    const showAll = isGroup(ctx) && (await this.canAnnounce(bot, ctx, board));
     if (kind === 'mine') {
-      return this.boardView(board, await this.loadMyGames(tgId), tgId, true);
+      return this.boardView(board, await this.loadMyGames(tgId), tgId, true, showAll);
     }
-    const admin = isGroup(ctx) && (await this.canManage(bot, ctx));
-    return this.boardView(board, await this.loadGames(board.city), tgId, false, admin);
+    return this.boardView(board, await this.loadGames(board.city), tgId, false, showAll);
+  }
+
+  /**
+   * Who may post the list for the whole group: its admins, and anyone who
+   * hosts an upcoming game in the group's city (to announce it).
+   */
+  private async canAnnounce(bot: Bot<Context>, ctx: Context, board: ChatBoard): Promise<boolean> {
+    if (!ctx.from) return false;
+    const aliases = expandCityFilter(board.city, this.config.get<string>('DEFAULT_CITY'));
+    const hosted = await this.prisma.game.count({
+      where: {
+        host: { telegramId: BigInt(ctx.from.id) },
+        status: { in: ['OPEN', 'FULL'] },
+        startAt: { gte: new Date() },
+        venue: { city: { in: aliases } },
+      },
+    });
+    return hosted > 0 || this.canManage(bot, ctx);
   }
 
   /** Closes the member's previous copy of the same list. */
@@ -818,7 +844,7 @@ export class ChatBoardService implements OnModuleDestroy {
       }
       const v =
         p.kind === 'mine'
-          ? this.boardView(b, await this.loadMyGames(p.tgId), p.tgId, true)
+          ? this.boardView(b, await this.loadMyGames(p.tgId), p.tgId, true, p.showAll)
           : this.boardView(b, games, p.tgId, false, p.showAll);
       if (v.sig === p.sig) continue;
       try {
