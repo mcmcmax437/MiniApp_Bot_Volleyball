@@ -23,6 +23,7 @@ import { formatGameDateTime, getAppTimeZone, utcIsoToWallClock, wallClockToUtcIs
 import { coverForPlayType } from '../lib/play-type';
 import { readImageAsDataUrl } from '../lib/read-image-file';
 import './EditGameModal.css';
+import { amountText, playerShare } from '../lib/price';
 
 interface Props {
   open: boolean;
@@ -48,9 +49,7 @@ function parseCostMinor(text: string): number | null {
 
 function perPlayerPreview(text: string, spots: number): string {
   const minor = parseCostMinor(text) ?? 0;
-  if (minor <= 0 || spots <= 0) return '0';
-  const per = minor / spots / 100;
-  return Number.isInteger(per) ? String(per) : per.toFixed(2);
+  return amountText(playerShare(minor, spots));
 }
 
 export function EditGameModal({ open, game, onClose, onSaved }: Props) {

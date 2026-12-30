@@ -30,6 +30,7 @@ import {
   type BoardGame,
   type BoardLang,
 } from './chat-board-messages';
+import { playerShare } from '../games/price';
 
 type BoardView = ReturnType<ChatBoardService['boardView']>;
 
@@ -617,7 +618,7 @@ export class ChatBoardService implements OnModuleDestroy {
       isTraining: g.isTraining,
       skill: Number(g.skillLevel.slice(-1)),
       // Same planned split as the game cards in the app (total / spots).
-      pricePerPlayer: g.spotsTotal > 0 ? Math.round(g.totalCost / g.spotsTotal) : 0,
+      pricePerPlayer: playerShare(g.totalCost, g.spotsTotal),
       currency: g.currency,
       playerTgIds: g.participants.map((p) => p.user.telegramId.toString()),
     }));

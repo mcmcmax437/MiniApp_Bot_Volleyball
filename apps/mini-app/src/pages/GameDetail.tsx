@@ -29,6 +29,7 @@ import { isGameLive } from '../lib/game-status';
 import { buildGameShareText, copyGameShareText, gameDeepLink, shareGameToTelegram } from '../lib/share-game';
 import { MapsLink } from '../components/MapsLink';
 import './GameDetail.css';
+import { amountText } from '../lib/price';
 
 /** Rating form unlocks only when status is FINISHED (host or auto +5h). */
 function gameReadyForEval(game: { status: string }): boolean {
@@ -36,7 +37,7 @@ function gameReadyForEval(game: { status: string }): boolean {
 }
 
 function formatMoney(minor: number, currency: string): string {
-  return `${CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? currency}${(minor / 100).toFixed(2)}`;
+  return `${CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? currency}${amountText(minor)}`;
 }
 
 interface PlayerRowProps {
@@ -1297,14 +1298,14 @@ function PaymentsModal({ open, gameId, onClose }: { open: boolean; gameId: strin
               <span className="paymentsSummary-label">{t('payments.totalCost')}</span>
               <strong className="paymentsSummary-value">
                 {CURRENCY_SYMBOLS[listQ.data.currency as keyof typeof CURRENCY_SYMBOLS] ?? listQ.data.currency}
-                {(listQ.data.totalCost / 100).toFixed(2)}
+                {amountText(listQ.data.totalCost)}
               </strong>
             </div>
             <div className="paymentsSummary-row paymentsSummary-row-accent">
               <span className="paymentsSummary-label">{t('payments.perPlayer')}</span>
               <strong className="paymentsSummary-value">
                 {CURRENCY_SYMBOLS[listQ.data.currency as keyof typeof CURRENCY_SYMBOLS] ?? listQ.data.currency}
-                {(listQ.data.perPlayer / 100).toFixed(2)}
+                {amountText(listQ.data.perPlayer)}
               </strong>
             </div>
             <div className="paymentsSummary-row">

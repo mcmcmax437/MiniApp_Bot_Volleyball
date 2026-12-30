@@ -28,6 +28,7 @@ import { PlaceField } from '../components/PlaceField';
 import type { Pin } from '../components/MapPicker';
 import { cityFilterFor, cityKeyOf } from '../lib/cities';
 import './CreateGame.css';
+import { amountText, playerShare } from '../lib/price';
 
 /** "25 zł" / "€25": per-player share as players read it. */
 function formatCreatePrice(amount: string, currency: Currency): string {
@@ -196,7 +197,7 @@ export function CreateGamePage() {
   const perPlayer = unlimitedSpots
     ? (Number(finalCostDecimal) || 0).toFixed(2)
     : spotsTotal > 0
-      ? ((Number(finalCostDecimal) || 0) / spotsTotal).toFixed(2)
+      ? amountText(playerShare(Math.round((Number(finalCostDecimal) || 0) * 100), spotsTotal))
       : '0.00';
 
   const endAtIso = useMemo(() => {

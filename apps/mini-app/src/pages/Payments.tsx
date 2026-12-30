@@ -4,10 +4,11 @@ import { useApi, CURRENCY_SYMBOLS } from '../api';
 import { useI18n } from '../i18n';
 import { Icon } from '../Icon';
 import { formatGameDateTime } from '../lib/datetime';
+import { amountText } from '../lib/price';
 
 function formatMoney(amount: number, currency: string): string {
   const symbol = CURRENCY_SYMBOLS[currency as keyof typeof CURRENCY_SYMBOLS] ?? currency;
-  return `${symbol}${(amount / 100).toFixed(2)}`;
+  return `${symbol}${amountText(amount)}`;
 }
 
 export function PaymentsPage() {
