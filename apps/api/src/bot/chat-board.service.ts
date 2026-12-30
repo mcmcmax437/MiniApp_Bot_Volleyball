@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { ModuleRef } from '@nestjs/core';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Bot, Context, InlineKeyboard, InputFile } from 'grammy';
+import type { MessageEntity, User } from 'grammy/types';
 import type { ChatBoard, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { expandCityFilter } from '../shared/city';
@@ -77,6 +78,9 @@ const PERSONAL_TTL_MS = 24 * 60 * 60 * 1000;
 /** How long a group's "tap again to leave" stays valid. */
 const LEAVE_CONFIRM_MS = 20_000;
 
+/** Someone offline may still tap an old button: don't post about it each time. */
+const KEYS_REMOVED_MS = 60 * 60 * 1000;
+
 /** Callback data: `bc:<cityIndex>`. */
 const CB_PREFIX = 'bc:';
 /** "Show everyone" under an admin's own list. */
@@ -102,6 +106,8 @@ export class ChatBoardService implements OnModuleDestroy {
   private readonly lastSent = new Map<string, string>();
   /** "<telegram id>:<game id>" → until when a second tap leaves the game. */
   private readonly leaveAsked = new Map<string, number>();
+  /** "<chat id>:<topic>" → until when not to take the old buttons away again. */
+  private readonly keysRemoved = new Map<string, number>();
   /** "<chat id>:<telegram id>:<kind>" → that member's personal board, oldest first. */
   private readonly personal = new Map<string, PersonalBoard>();
   private touchTimer: NodeJS.Timeout | null = null;
@@ -257,11 +263,11 @@ export class ChatBoardService implements OnModuleDestroy {
                 data: { threadId },
               });
         await this.postBoard(bot, moved);
-        await this.sendQuickKeys(bot, Number(board.chatId), board.lang as BoardLang, threadId);
+        await this.sendQuickKeys(ctx, board.lang as BoardLang);
       } else await this.sendCityPicker(ctx, ctx.chat.id, lang);
     });
 
-    // Buttons under the message field: "Games" and "My games".
+    // Buttons under the message field. In groups only a few people have them.
     bot.hears(QUICK_KEY_LABELS, async (ctx) => {
       const key = quickKeyOf(ctx.message?.text);
       const chat = ctx.chat;
@@ -271,11 +277,18 @@ export class ChatBoardService implements OnModuleDestroy {
         await this.sendCityPicker(ctx, chat.id, boardLang(ctx.from?.language_code));
         return;
       }
-      if (inOtherTopic(ctx, board)) return;
       if (isGroup(ctx)) {
         // The tap is a normal message everyone sees: tidy it away (needs admin).
         const tapId = ctx.message?.message_id;
         if (tapId) await ctx.api.deleteMessage(chat.id, tapId).catch(() => undefined);
+        const elsewhere = inOtherTopic(ctx, board);
+        if (!(await this.mayUseKeys(bot, ctx))) {
+          const lang = board.lang as BoardLang;
+          const removed = await this.removeQuickKeys(ctx, lang);
+          if (removed && !elsewhere) await this.sendQuickKeys(ctx, lang);
+          return;
+        }
+        if (elsewhere) return;
         await this.sendPersonalList(bot, ctx, board, key === 'mine' ? 'mine' : 'list');
       } else if (key === 'mine') {
         await this.sendMine(bot, Number(board.chatId), board, ctx.from?.id);
@@ -379,7 +392,7 @@ export class ChatBoardService implements OnModuleDestroy {
       });
       await this.renderBoard(bot, saved, await this.loadGames(saved.city));
       await this.pin(bot, chat.id, msg.message_id);
-      await this.sendQuickKeys(bot, chat.id, lang, topicOf(ctx));
+      await this.sendQuickKeys(ctx, lang);
     });
   }
 
@@ -409,20 +422,96 @@ export class ChatBoardService implements OnModuleDestroy {
     }
   }
 
-  /** Puts the "Games" / "My games" buttons under the chat's message field. */
-  private async sendQuickKeys(
-    bot: Bot<Context>,
-    chatId: number,
-    lang: BoardLang,
-    threadId: number | null,
-  ) {
-    await bot.api
-      .sendMessage(chatId, boardCopy(lang).keysReady, {
-        ...inTopic(threadId),
-        reply_markup: quickKeyboard(lang),
+  /** GROUP_BUTTON_IDS: the only people with the button in groups. Empty: all admins. */
+  private keyOwnerIds(): number[] {
+    return (this.config.get<string>('GROUP_BUTTON_IDS') ?? '')
+      .split(/[\s,;]+/)
+      .map(Number)
+      .filter((id) => Number.isSafeInteger(id) && id > 0);
+  }
+
+  private async mayUseKeys(bot: Bot<Context>, ctx: Context): Promise<boolean> {
+    const ids = this.keyOwnerIds();
+    return ids.length ? !!ctx.from && ids.includes(ctx.from.id) : this.canManage(bot, ctx);
+  }
+
+  /** Who gets the button in this group. */
+  private async keyOwners(ctx: Context, chatId: number): Promise<User[]> {
+    const ids = this.keyOwnerIds();
+    if (!ids.length) {
+      return (
+        (await ctx.api.getChatAdministrators(chatId))
+          // Naming an anonymous admin would give them away.
+          .filter((m) => !m.user.is_bot && !m.is_anonymous)
+          .map((m) => m.user)
+      );
+    }
+    const users: User[] = [];
+    for (const id of ids) {
+      const m = await ctx.api.getChatMember(chatId, id).catch(() => null);
+      if (m && m.status !== 'left' && m.status !== 'kicked') users.push(m.user);
+    }
+    return users;
+  }
+
+  /**
+   * Puts the "Games" button under the message field. In a group only its owners
+   * get it: Telegram shows a selective keyboard to whoever the message mentions.
+   */
+  private async sendQuickKeys(ctx: Context, lang: BoardLang) {
+    const chat = ctx.chat;
+    if (!chat) return;
+    const ready = boardCopy(lang).keysReady;
+    const group = isGroup(ctx);
+    let text = ready;
+    const entities: MessageEntity[] = [];
+    try {
+      if (group) {
+        const owners = await this.keyOwners(ctx, chat.id);
+        if (!owners.length) return;
+        text = '';
+        for (const user of owners) {
+          const name = user.first_name || 'Admin';
+          if (text) text += ', ';
+          entities.push({ type: 'text_mention', offset: text.length, length: name.length, user });
+          text += name;
+        }
+        text += `: ${ready[0].toLowerCase()}${ready.slice(1)}`;
+      }
+      await ctx.api.sendMessage(chat.id, text, {
+        ...inTopic(topicOf(ctx)),
+        ...(group ? { entities } : {}),
+        reply_markup: quickKeyboard(lang, group),
         disable_notification: true,
-      })
-      .catch((err) => this.logger.warn(`quick keys in ${chatId} failed: ${(err as Error).message}`));
+      });
+    } catch (err) {
+      this.logger.warn(`quick keys in ${chat.id} failed: ${(err as Error).message}`);
+    }
+  }
+
+  /**
+   * Members used to get the buttons too, and every tap notified the whole group.
+   * A member's first tap on an old one takes them away from everyone in the
+   * topic, then its owners get theirs back. False if that was done recently.
+   */
+  private async removeQuickKeys(ctx: Context, lang: BoardLang): Promise<boolean> {
+    const chat = ctx.chat;
+    if (!chat) return false;
+    const key = `${chat.id}:${topicOf(ctx) ?? 0}`;
+    if ((this.keysRemoved.get(key) ?? 0) > Date.now()) return false;
+    this.keysRemoved.set(key, Date.now() + KEYS_REMOVED_MS);
+    try {
+      await ctx.api.sendMessage(chat.id, boardCopy(lang).keysGone, {
+        ...inTopic(topicOf(ctx)),
+        reply_markup: { remove_keyboard: true },
+        disable_notification: true,
+      });
+      return true;
+    } catch (err) {
+      this.keysRemoved.delete(key);
+      this.logger.warn(`removing keys in ${chat.id} failed: ${(err as Error).message}`);
+      return false;
+    }
   }
 
   private async sendCityPicker(ctx: Context, chatId: number, lang: BoardLang) {
