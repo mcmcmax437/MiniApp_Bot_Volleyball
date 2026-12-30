@@ -41,6 +41,8 @@ type PersonalBoard = {
   sig: string;
   until: number;
   kind: PersonalKind;
+  /** An admin's list: has "Show everyone". */
+  showAll: boolean;
 };
 /**
  * Shown in place of the shared board, sent as an answer to /games, or the
@@ -77,6 +79,12 @@ const LEAVE_CONFIRM_MS = 20_000;
 
 /** Callback data: `bc:<cityIndex>`. */
 const CB_PREFIX = 'bc:';
+/** "Show everyone" under an admin's own list. */
+const SHOW_ALL_CB = 'ba';
+/** "Show" on the prompt sent when the bot can't answer one member by itself. */
+const SHOW_ME_CB = 'bs:';
+/** That prompt is for one tap: removed after this long. */
+const PROMPT_TTL_MS = 60_000;
 
 /**
  * Live list of upcoming games in a Telegram chat.
@@ -257,6 +265,66 @@ export class ChatBoardService implements OnModuleDestroy {
       } else await this.postBoard(bot, board);
     });
 
+    // "Show" on the prompt: a button tap lets the bot answer just this person.
+    bot.callbackQuery(new RegExp(`^${SHOW_ME_CB}([gm])$`), async (ctx) => {
+      const chat = ctx.chat;
+      const board = chat ? await this.find(chat.id) : null;
+      if (!chat || !board) {
+        await ctx.answerCallbackQuery().catch(() => undefined);
+        return;
+      }
+      const kind = ctx.match[1] === 'm' ? 'mine' : 'list';
+      const tgId = ctx.from.id;
+      try {
+        const v = await this.personalView(bot, ctx, board, kind);
+        const sent = (await (bot.api.raw as unknown as RawApi)[v.svg ? 'sendPhoto' : 'sendMessage']({
+          ...(v.svg
+            ? {
+                photo: this.photo(v.svg),
+                caption: v.caption,
+                show_caption_above_media: true,
+                reply_markup: v.photoMarkup,
+              }
+            : {
+                text: v.text,
+                link_preview_options: { is_disabled: true },
+                reply_markup: v.textMarkup,
+              }),
+          chat_id: chat.id,
+          parse_mode: 'HTML',
+          ephemeral_message_parameters: {
+            callback_query_id: ctx.callbackQuery.id,
+            replace_callback_query_message: true,
+          },
+        })) as { ephemeral_message_id?: number };
+        await this.dropPersonal(bot, chat.id, tgId, kind);
+        if (v.svg && sent.ephemeral_message_id) {
+          this.trackPersonal(chat.id, tgId, kind, sent.ephemeral_message_id, v.sig, v.showAll);
+        }
+        await ctx.answerCallbackQuery().catch(() => undefined);
+      } catch (err) {
+        this.logger.warn(`show-me in ${chat.id} failed: ${(err as Error).message}`);
+        await ctx
+          .answerCallbackQuery({ text: boardCopy(board.lang as BoardLang).failed, show_alert: true })
+          .catch(() => undefined);
+      }
+    });
+
+    // "Show everyone": an admin posts the list for the whole group.
+    bot.callbackQuery(SHOW_ALL_CB, async (ctx) => {
+      const chat = ctx.chat;
+      const lang = boardLang(ctx.from.language_code);
+      if (!chat || !(await this.canManage(bot, ctx))) {
+        await ctx
+          .answerCallbackQuery({ text: boardCopy(lang).adminsOnlyPost, show_alert: true })
+          .catch(() => undefined);
+        return;
+      }
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      const board = await this.find(chat.id);
+      if (board) await this.postBoard(bot, board);
+    });
+
     bot.callbackQuery(/^bc:(\d+)(?::[bw])?$/, async (ctx) => {
       const chat = ctx.chat;
       const msg = ctx.callbackQuery.message;
@@ -393,21 +461,32 @@ export class ChatBoardService implements OnModuleDestroy {
 
   /** `viewer`: whose personal board it is, when not the shared one. */
   /** `mine`: the viewer's own games, under "My games". */
-  private boardView(b: ChatBoard, games: BoardGame[], viewer?: number, mine = false) {
+  /** `showAll`: an admin's own list, with "Show everyone" at the bottom. */
+  private boardView(
+    b: ChatBoard,
+    games: BoardGame[],
+    viewer?: number,
+    mine = false,
+    showAll = false,
+  ) {
     const lang = b.lang as BoardLang;
     const appPath = this.sender.getAppPath();
     const text = boardText({ city: b.city, lang, games, mine });
     const svg = this.drawBoard(lang, games, mine ? boardCopy(lang).mineEmpty : undefined);
     const markup = (withSeats: boolean) => ({
-      inline_keyboard: boardKeyboard({
-        lang,
-        games,
-        appPath,
-        withSeats,
-        viewerTgId: viewer ? String(viewer) : b.chatType === 'private' ? String(b.chatId) : null,
-      }),
+      inline_keyboard: [
+        ...boardKeyboard({
+          lang,
+          games,
+          appPath,
+          withSeats,
+          viewerTgId: viewer ? String(viewer) : b.chatType === 'private' ? String(b.chatId) : null,
+        }),
+        ...(showAll ? [[{ text: boardCopy(lang).showAll, callback_data: SHOW_ALL_CB }]] : []),
+      ],
     });
     return {
+      showAll,
       caption: boardTitle({ city: b.city, lang, mine }),
       text,
       svg,
@@ -581,9 +660,10 @@ export class ChatBoardService implements OnModuleDestroy {
   }
 
   /**
-   * /games in a group: the list goes only to whoever asked. Telegram lets a bot
-   * do that in answer to an ephemeral command, or any time if it is an admin.
-   * Otherwise point to the shared list, which is already in the chat.
+   * /games or a button under the message field, in a group: the list goes only
+   * to whoever asked. Telegram lets a bot do that in answer to an ephemeral
+   * command or a button tap, or any time if it is an admin. Otherwise the bot
+   * posts a one-tap "Show" prompt, whose button then answers just that person.
    */
   private async sendPersonalList(
     bot: Bot<Context>,
@@ -594,13 +674,10 @@ export class ChatBoardService implements OnModuleDestroy {
     const chatId = Number(board.chatId);
     const from = ctx.from;
     if (!from) return;
-    const mine = kind === 'mine';
     const commandId = (ctx.message as { ephemeral_message_id?: number } | undefined)
       ?.ephemeral_message_id;
     try {
-      const v = mine
-        ? this.boardView(board, await this.loadMyGames(from.id), from.id, true)
-        : this.boardView(board, await this.loadGames(board.city), from.id);
+      const v = await this.personalView(bot, ctx, board, kind);
       const raw = bot.api.raw as unknown as RawApi;
       const common = {
         chat_id: chatId,
@@ -622,37 +699,66 @@ export class ChatBoardService implements OnModuleDestroy {
             link_preview_options: { is_disabled: true },
             reply_markup: v.textMarkup,
           }))) as { ephemeral_message_id?: number };
-      const previous = this.personal.get(personalKey(chatId, from.id, kind));
-      if (previous) {
-        await raw
-          .deleteEphemeralMessage({
-            chat_id: chatId,
-            receiver_user_id: from.id,
-            ephemeral_message_id: previous.messageId,
-          })
-          .catch(() => undefined);
-      }
+      await this.dropPersonal(bot, chatId, from.id, kind);
       if (v.svg && sent.ephemeral_message_id) {
-        this.trackPersonal(chatId, from.id, kind, sent.ephemeral_message_id, v.sig);
+        this.trackPersonal(chatId, from.id, kind, sent.ephemeral_message_id, v.sig, v.showAll);
       }
     } catch (err) {
-      this.logger.warn(`personal list in ${chatId} failed: ${(err as Error).message}`);
-      // Own games can't point to the shared list: send them to the bot chat.
-      if (mine) {
-        await this.sendMine(bot, from.id, board, from.id);
-        return;
-      }
-      if (!board.messageId) {
-        await this.postBoard(bot, board);
-        return;
-      }
-      await bot.api
-        .sendMessage(chatId, boardCopy(board.lang as BoardLang).listIsHere, {
-          reply_parameters: { message_id: board.messageId },
-          disable_notification: true,
-        })
-        // The shared list was deleted: send it again.
-        .catch(() => this.postBoard(bot, board));
+      this.logger.log(`personal list in ${chatId} needs a tap: ${(err as Error).message}`);
+      await this.sendShowPrompt(bot, ctx, board, kind);
+    }
+  }
+
+  /** The list one member sees: an admin's city list also gets "Show everyone". */
+  private async personalView(bot: Bot<Context>, ctx: Context, board: ChatBoard, kind: 'list' | 'mine') {
+    const tgId = ctx.from!.id;
+    if (kind === 'mine') {
+      return this.boardView(board, await this.loadMyGames(tgId), tgId, true);
+    }
+    const admin = isGroup(ctx) && (await this.canManage(bot, ctx));
+    return this.boardView(board, await this.loadGames(board.city), tgId, false, admin);
+  }
+
+  /** Closes the member's previous copy of the same list. */
+  private async dropPersonal(bot: Bot<Context>, chatId: number, tgId: number, kind: PersonalKind) {
+    const previous = this.personal.get(personalKey(chatId, tgId, kind));
+    if (!previous) return;
+    this.personal.delete(personalKey(chatId, tgId, kind));
+    await (bot.api.raw as unknown as RawApi)
+      .deleteEphemeralMessage({
+        chat_id: chatId,
+        receiver_user_id: tgId,
+        ephemeral_message_id: previous.messageId,
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * A bot that isn't an admin can only answer one member after they tap one of
+   * its buttons. One short message with a "Show" button, gone after a minute.
+   */
+  private async sendShowPrompt(
+    bot: Bot<Context>,
+    ctx: Context,
+    board: ChatBoard,
+    kind: 'list' | 'mine',
+  ) {
+    const chatId = Number(board.chatId);
+    const c = boardCopy(board.lang as BoardLang);
+    const replyTo = ctx.message?.message_id;
+    try {
+      const sent = await bot.api.sendMessage(chatId, c.onlyYou, {
+        disable_notification: true,
+        ...(replyTo ? { reply_parameters: { message_id: replyTo, allow_sending_without_reply: true } } : {}),
+        reply_markup: {
+          inline_keyboard: [[{ text: c.show, callback_data: `${SHOW_ME_CB}${kind === 'mine' ? 'm' : 'g'}` }]],
+        },
+      });
+      setTimeout(() => {
+        void bot.api.deleteMessage(chatId, sent.message_id).catch(() => undefined);
+      }, PROMPT_TTL_MS).unref?.();
+    } catch (err) {
+      this.logger.warn(`show prompt in ${chatId} failed: ${(err as Error).message}`);
     }
   }
 
@@ -685,6 +791,7 @@ export class ChatBoardService implements OnModuleDestroy {
     kind: PersonalKind,
     messageId: number,
     sig: string,
+    showAll = false,
   ) {
     const key = personalKey(chatId, tgId, kind);
     this.personal.delete(key); // re-added at the end: the newest
@@ -695,6 +802,7 @@ export class ChatBoardService implements OnModuleDestroy {
       sig,
       until: Date.now() + PERSONAL_TTL_MS,
       kind,
+      showAll,
     });
     const inChat = [...this.personal].filter(([, p]) => p.chatId === chatId);
     for (const [k] of inChat.slice(0, -PERSONAL_MAX_PER_CHAT)) this.personal.delete(k);
@@ -711,7 +819,7 @@ export class ChatBoardService implements OnModuleDestroy {
       const v =
         p.kind === 'mine'
           ? this.boardView(b, await this.loadMyGames(p.tgId), p.tgId, true)
-          : this.boardView(b, games, p.tgId);
+          : this.boardView(b, games, p.tgId, false, p.showAll);
       if (v.sig === p.sig) continue;
       try {
         await this.editPersonalBoard(bot, p.chatId, p.tgId, p.messageId, v);
@@ -840,24 +948,16 @@ export class ChatBoardService implements OnModuleDestroy {
     });
   }
 
-  /**
-   * "My games" as a normal message, for a private chat, or the bot chat when
-   * a group can't show it to one member. Falls back to the group itself.
-   */
+  /** "My games" as a normal message, in a private chat with the bot. */
   private async sendMine(bot: Bot<Context>, chatId: number, board: ChatBoard, tgId?: number) {
     if (!tgId) return;
     const v = this.boardView(board, await this.loadMyGames(tgId), tgId, true);
-    try {
-      await this.sendBoard(bot, chatId, v);
-    } catch (err) {
-      this.logger.warn(`my games to ${chatId} failed: ${(err as Error).message}`);
-      if (chatId !== Number(board.chatId)) {
-        await this.sendBoard(bot, Number(board.chatId), v).catch(() => undefined);
-      }
-    }
+    await this.sendBoard(bot, chatId, v).catch((err) =>
+      this.logger.warn(`my games to ${chatId} failed: ${(err as Error).message}`),
+    );
   }
 
-  /** Upcoming games a Telegram user is in, in any city, private ones too. */
+  /** Upcoming games a Telegram user signed up for, in any city, private ones too. */
   async loadMyGames(tgId: number): Promise<BoardGame[]> {
     return this.queryGames({
       status: { in: ['OPEN', 'FULL'] },
@@ -894,7 +994,7 @@ export class ChatBoardService implements OnModuleDestroy {
         venue: {
           select: { name: true, address: true, city: true, lat: true, lng: true, pinned: true },
         },
-        host: { select: { firstName: true, lastName: true } },
+        host: { select: { firstName: true, lastName: true, telegramId: true } },
         _count: { select: { participants: true, reservations: true } },
         participants: { select: { user: { select: { telegramId: true } } } },
       },
@@ -906,6 +1006,7 @@ export class ChatBoardService implements OnModuleDestroy {
       address: g.venue.address,
       mapUrl: venueMapUrl(g.venue),
       hostName: [g.host.firstName, g.host.lastName].filter(Boolean).join(' '),
+      hostTgId: g.host.telegramId.toString(),
       spotsTotal: g.spotsTotal,
       occupied: Math.min(g._count.participants + g._count.reservations, g.spotsTotal),
       isTraining: g.isTraining,
