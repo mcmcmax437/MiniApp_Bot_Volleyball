@@ -42,10 +42,10 @@ const C = {
   // Trainings: tinted card, so they stand out from players' own games.
   coachCard: '#fbf1ec',
   coachBorder: '#e9bfae',
-  // Full games: greyed out, but still readable (place, map and details stay useful).
-  fullCard: '#e9e7e1',
-  fullBorder: '#d9d6cd',
-  fullSeat: '#aeaba2',
+  // Full games: same card a shade deeper, so they look active, just taken.
+  fullCard: '#faf8f3',
+  fullBorder: '#dedad0',
+  fullCoachCard: '#f8e8e0',
 };
 
 /** Same colors as .skillBadge-level_N in the Mini App. */
@@ -122,17 +122,15 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   const c = boardCopy(lang);
   const left = Math.max(0, g.spotsTotal - g.occupied);
   const full = left === 0;
-  const ink = full ? C.dim : C.text;
-  const accent = full ? C.dim : C.accent;
-  const card = full ? C.fullCard : g.isTraining ? C.coachCard : C.card;
-  const border = full ? C.fullBorder : g.isTraining ? C.coachBorder : C.border;
+  const card = g.isTraining ? (full ? C.fullCoachCard : C.coachCard) : full ? C.fullCard : C.card;
+  const border = g.isTraining ? C.coachBorder : full ? C.fullBorder : C.border;
   const out = [
     `<rect x="${PAD + 0.5}" y="${y + 0.5}" width="${WIDTH - PAD * 2 - 1}" height="${ROW - 1}" rx="14" fill="${card}" stroke="${border}"/>`,
     text(PAD + 14, y + 30, timeLabel(g.startAt, lang), {
       size: 21,
       weight: 600,
       family: 'Manrope',
-      fill: ink,
+      fill: C.text,
     }),
     text(PAD + 14, y + 48, shortDay(g.startAt, lang), { size: 12, fill: C.dim }),
   ];
@@ -148,13 +146,13 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   let nameX = BODY_X;
   if (g.isTraining) {
     const label = `${c.trainingLabel} ·`;
-    out.push(text(nameX, y + 27, label, { ...name, fill: accent }));
+    out.push(text(nameX, y + 27, label, { ...name, fill: C.accent }));
     const w = measure(label, name) + 5;
     nameX += w;
     room -= w;
   }
   out.push(
-    text(nameX, y + 27, fit(clean(g.venueName), room, name), { ...name, fill: ink }),
+    text(nameX, y + 27, fit(clean(g.venueName), room, name), { ...name, fill: C.text }),
   );
 
   out.push(
@@ -167,7 +165,7 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   const host = fit(clean(g.hostName) || '…', RIGHT_X - BODY_X - roleW, { size: 12, weight: 500 });
   out.push(
     text(BODY_X, y + 62, role, { size: 12, fill: C.dim }),
-    text(BODY_X + roleW, y + 62, host, { size: 12, weight: 500, fill: g.isTraining ? accent : ink }),
+    text(BODY_X + roleW, y + 62, host, { size: 12, weight: 500, fill: g.isTraining ? C.accent : C.text }),
   );
 
   // One square per seat; bigger games are scaled down, as in the app.
@@ -175,7 +173,7 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   const taken = Math.min(squares, Math.round((g.occupied / g.spotsTotal) * squares));
   for (let i = 0; i < squares; i++) {
     out.push(
-      `<rect x="${BODY_X + i * 10}" y="${y + 75}" width="8" height="8" rx="2" fill="${full ? C.fullSeat : i < taken ? C.text : C.empty}"/>`,
+      `<rect x="${BODY_X + i * 10}" y="${y + 75}" width="8" height="8" rx="2" fill="${i < taken ? C.text : C.empty}"/>`,
     );
   }
   const labelX = BODY_X + squares * 10 + 6;
@@ -191,7 +189,7 @@ function row(g: BoardGame, y: number, lang: BoardLang): string {
   // Not in the bottom corner: Telegram prints the message time over it.
   const badgeX = RIGHT_X - 26;
   out.push(
-    `<rect x="${badgeX}" y="${y + 34}" width="26" height="16" rx="8" fill="${full ? C.fullSeat : (SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0])}"/>`,
+    `<rect x="${badgeX}" y="${y + 34}" width="26" height="16" rx="8" fill="${SKILL_COLORS[g.skill - 1] ?? SKILL_COLORS[0]}"/>`,
     text(badgeX + 13, y + 45.5, `S${g.skill}`, { size: 10, weight: 500, fill: '#fff', anchor: 'middle' }),
   );
   return out.join('');
