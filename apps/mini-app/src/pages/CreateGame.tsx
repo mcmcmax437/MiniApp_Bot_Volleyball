@@ -415,6 +415,19 @@ export function CreateGamePage() {
               );
             })}
           </div>
+          {/* Adds to the place above: exactly one place, with or without training. */}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isTraining}
+            className={`playTypePicker-option playTypePicker-training${isTraining ? ' isActive' : ''}`}
+            onClick={() => setIsTraining((v) => !v)}
+            data-analytics-label="play-type-training"
+          >
+            <Icon name="target-01" size={14} />
+            <span>{t('game.training')}</span>
+          </button>
+          {isTraining && <div className="field-hint">{t('create.field.trainingHint')}</div>}
         </div>
 
         {/* The cover image is auto-selected from `playType`
@@ -472,16 +485,6 @@ export function CreateGamePage() {
           <span className="formSection-num">3</span>
           {t('create.section.who')}
         </h2>
-
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={isTraining}
-            onChange={(e) => setIsTraining(e.target.checked)}
-          />
-          <span className="toggle-track" />
-          <span className="toggle-label">{t('create.field.training')}</span>
-        </label>
 
         <div className="field">
           <label className="field-label">

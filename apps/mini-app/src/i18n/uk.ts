@@ -222,7 +222,7 @@ export const uk: Record<string, string> = {
   'game.copyInvite': 'Копіювати',
   'game.copied': 'Скопійовано',
   'game.copyFailed': 'Не вдалося скопіювати',
-  'create.field.training': 'Тренування, я тренер',
+  'create.field.trainingHint': 'Ти тренер і не займаєш місця в грі',
   'game.training': 'Тренування',
   'game.coach': 'Тренер',
   'game.shareTitleTraining': 'Тренування з волейболу · {type}',

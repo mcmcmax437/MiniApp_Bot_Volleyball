@@ -213,7 +213,7 @@ export const ru: Record<string, string> = {
   'game.copyInvite': 'Копировать',
   'game.copied': 'Скопировано',
   'game.copyFailed': 'Не удалось скопировать',
-  'create.field.training': 'Тренировка, я тренер',
+  'create.field.trainingHint': 'Ты тренер и не занимаешь место в игре',
   'game.training': 'Тренировка',
   'game.coach': 'Тренер',
   'game.shareTitleTraining': 'Тренировка по волейболу · {type}',
